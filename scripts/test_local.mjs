@@ -8,9 +8,19 @@ const env = { DATABASE_URL, CONTACTS_PIN: "test-pin-9527" };
 
 const call = async (path, opts = {}, pin = env.CONTACTS_PIN) => {
   const headers = { "Content-Type": "application/json", ...(pin ? { "X-Pin": pin } : {}) };
-  const res = await worker.fetch(new Request("http://x" + path, { ...opts, headers }), env, {});
-  const body = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
-  return { status: res.status, body };
+  // 本机→Neon 偶发断流，连接类失败自动重试
+  let lastErr;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const res = await worker.fetch(new Request("http://x" + path, { ...opts, headers }), env, {});
+      const body = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+      return { status: res.status, body };
+    } catch (e) {
+      lastErr = e;
+      await new Promise(r => setTimeout(r, 800 * (i + 1)));
+    }
+  }
+  return { status: 599, body: { error: String(lastErr) } };
 };
 
 let fail = 0;
