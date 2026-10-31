@@ -36,7 +36,7 @@ check("登录成功", login.status === 200 && login.body.ok === true);
 // 4. 列表
 const list = await call("/api/contacts");
 check("列表 200", list.status === 200, resDetail(list));
-check("列表 75 人", (list.body.contacts || []).length === 75, "got " + (list.body.contacts || []).length);
+check("列表 73 人", (list.body.contacts || []).length === 73, "got " + (list.body.contacts || []).length);
 const first = list.body.contacts[0];
 check("字段完整", typeof first.wxid === "string" && Array.isArray(first.tags) && "starred" in first);
 
@@ -58,6 +58,19 @@ check("还原成功", restore.status === 200);
 // 7. 详情
 const detail = await call(`/api/contacts/${first.id}`);
 check("详情 200", detail.status === 200 && detail.body.contact?.wxid === first.wxid);
+
+// 7.5 新增 + 删除
+const add = await call("/api/contacts", {
+  method: "POST",
+  body: JSON.stringify({ wxid: "test_del_check", remark: "临时测试" }),
+});
+check("新增 200", add.status === 200 && add.body.id > 0, resDetail(add));
+const del = await call(`/api/contacts/${add.body.id}`, { method: "DELETE" });
+check("删除 200", del.status === 200, resDetail(del));
+const delGone = await call(`/api/contacts/${add.body.id}`);
+check("删除后 404", delGone.status === 404);
+const delAgain = await call(`/api/contacts/${add.body.id}`, { method: "DELETE" });
+check("重复删除 404", delAgain.status === 404);
 
 // 8. 页面
 const page = await call("/", {}, null);

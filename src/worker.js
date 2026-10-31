@@ -99,6 +99,14 @@ export default {
           return json({ ok: true, contact: rows[0] });
         }
 
+        // 删除（仅删除本应用记录，不影响微信）
+        if (idMatch && request.method === "DELETE") {
+          const id = Number(idMatch[1]);
+          const rows = await sql`DELETE FROM contacts WHERE id = ${id} RETURNING id`;
+          if (!rows.length) return json({ error: "不存在" }, 404);
+          return json({ ok: true });
+        }
+
         return json({ error: "not found" }, 404);
       } catch (e) {
         return json({ error: String(e.message || e) }, 500);
@@ -329,6 +337,8 @@ function openDetail(id) {
     + '<div class="card"><textarea id="editNotes" placeholder="写点什么…（见面印象、怎么认识的等）">' + esc(c.notes || '') + '</textarea>'
     + '<div class="savehint" id="notesHint"></div>'
     + '<div class="inputline" style="padding-top:0"><button class="btn" onclick="saveField(\\'notes\\')">保存笔记</button></div></div>'
+
+    + '<div class="actions"><button class="btn" style="background:#ff3b30" onclick="delContact()">删除此联系人（仅本应用）</button></div>'
     + '<div style="height:30px"></div>';
   document.getElementById('detail').classList.add('open');
   window.scrollTo(0,0);
@@ -344,6 +354,13 @@ function frowText(label, val) {
 function closeDetail() { document.getElementById('detail').classList.remove('open'); CUR = null; }
 
 function copyField(field) { if (CUR) copyText(String(CUR[field] == null ? '' : CUR[field])); }
+function delContact() {
+  if (!CUR) return;
+  if (!confirm('确定删除「' + displayName(CUR) + '」吗？\\n只删除本应用的记录，不影响你的微信。')) return;
+  api('/api/contacts/' + CUR.id, {method:'DELETE'}).then(function(){
+    closeDetail(); load();
+  }).catch(function(e){ if(e.message!=='unauthorized') alert('删除失败: '+e.message); });
+}
 
 function saveField(kind) {
   if (!CUR) return;
