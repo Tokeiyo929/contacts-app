@@ -4,3 +4,8 @@ node_modules/
 .env
 *.db
 *.json.bak
+ci/profiles/*.key
+ci/output/
+backup/
+UserConfig.ini
+.zcode/

@@ -5,7 +5,8 @@
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
-    "test": "node scripts/test_local.mjs"
+    "test": "node scripts/test_local.mjs",
+    "upload:mp": "node ci/upload-miniprogram.mjs --private-key-path ci/profiles/private.wxd40973d90aa34b31.key"
   },
   "keywords": [],
   "author": "",

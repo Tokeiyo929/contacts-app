@@ -46,9 +46,9 @@ check("登录成功", login.status === 200 && login.body.ok === true);
 // 4. 列表
 const list = await call("/api/contacts");
 check("列表 200", list.status === 200, resDetail(list));
-check("列表 73 人", (list.body.contacts || []).length === 73, "got " + (list.body.contacts || []).length);
+check("列表 46 人", (list.body.contacts || []).length === 46, "got " + (list.body.contacts || []).length);
 const first = list.body.contacts[0];
-check("字段完整", typeof first.wxid === "string" && Array.isArray(first.tags) && "starred" in first);
+check("字段完整", typeof first.wxid === "string" && typeof first.prefix === "string" && typeof first.added_at === "string" && Array.isArray(first.tags) && "starred" in first);
 
 // 5. PATCH 星标 + 备注 + 标签
 const patch = await call(`/api/contacts/${first.id}`, {

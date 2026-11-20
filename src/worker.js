@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, X-Pin",
 };
 
@@ -52,7 +52,8 @@ export default {
         if (url.pathname === "/api/contacts" && request.method === "GET") {
           const rows = await sql`
             SELECT id, wxid, wechat_id, remark, nickname, phone, country, province, city,
-                   signature, description, avatar_url, tags, notes, starred, updated_at
+                   prefix, signature, description, avatar_url, tags, notes, starred,
+                   added_at, updated_at
             FROM contacts ORDER BY id`;
           return json({ contacts: rows });
         }
@@ -86,6 +87,7 @@ export default {
           const sets = [];
           const push = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };
           if (typeof b.remark === "string") push("remark", b.remark);
+          if (typeof b.prefix === "string") push("prefix", b.prefix);
           if (typeof b.notes === "string") push("notes", b.notes);
           if (typeof b.starred === "boolean") push("starred", b.starred);
           if (typeof b.phone === "string") push("phone", b.phone);
@@ -266,6 +268,36 @@ function subLine(c) {
   return s || '';
 }
 function colorFor(id) { return COLORS[(id * 7) % COLORS.length]; }
+var COUNTRY_ZH = { CN:'中国', AE:'阿联酋', AU:'澳大利亚', BE:'比利时', BW:'博茨瓦纳', NO:'挪威' };
+var PROVINCE_ZH = {
+  Fujian:'福建', Guangdong:'广东', Jiangxi:'江西', Shandong:'山东', Shanghai:'上海',
+  Zhejiang:'浙江', Jiangsu:'江苏', Beijing:'北京', Tianjin:'天津', Chongqing:'重庆',
+  Sichuan:'四川', Hunan:'湖南', Hubei:'湖北', Henan:'河南', Anhui:'安徽', Hebei:'河北',
+  Shanxi:'山西', Liaoning:'辽宁', Jilin:'吉林', Heilongjiang:'黑龙江', Shaanxi:'陕西',
+  Gansu:'甘肃', Qinghai:'青海', Yunnan:'云南', Guizhou:'贵州', Guangxi:'广西',
+  Hainan:'海南', Ningxia:'宁夏', Xinjiang:'新疆', Xizang:'西藏', Tibet:'西藏',
+  'Inner Mongolia':'内蒙古', 'Hong Kong':'香港', Macau:'澳门', Taiwan:'台湾',
+  Victoria:'维多利亚', Dubai:'迪拜'
+};
+var CITY_ZH = {
+  Fuzhou:'福州', Huizhou:'惠州', Shenzhen:'深圳', Nanchang:'南昌', Yichun:'宜春',
+  Heze:'菏泽', Huangpu:'黄浦', Melbourne:'墨尔本', Xiamen:'厦门', Quanzhou:'泉州',
+  Beijing:'北京', Shanghai:'上海', Guangzhou:'广州', Hangzhou:'杭州', Nanjing:'南京',
+  Wuhan:'武汉', Chengdu:'成都', Chongqing:'重庆', Tianjin:'天津', Suzhou:'苏州',
+  Ningbo:'宁波', Qingdao:'青岛', Jinan:'济南', Zhengzhou:'郑州', Changsha:'长沙',
+  Hefei:'合肥', "Xi'an":'西安', Shenyang:'沈阳', Dalian:'大连', Harbin:'哈尔滨',
+  Kunming:'昆明', Guiyang:'贵阳', Nanning:'南宁', Haikou:'海口'
+};
+function zhRegion(value, map) {
+  var s = String(value == null ? '' : value).trim();
+  return (map[s] || s).trim();
+}
+function regionText(c) {
+  var parts = [zhRegion(c.province, PROVINCE_ZH), zhRegion(c.city, CITY_ZH)].filter(Boolean);
+  var unique = parts.filter(function(v, i){ return parts.indexOf(v) === i; });
+  if (unique.length) return unique.join(' · ');
+  return zhRegion(c.country, COUNTRY_ZH);
+}
 function avatarHtml(c, big) {
   var initial = displayName(c).replace(/[^\\u4e00-\\u9fa5a-zA-Z0-9]/g,'').charAt(0).toUpperCase() || '#';
   var img = c.avatar_url
@@ -281,17 +313,14 @@ function renderList() {
     return [c.remark,c.nickname,c.wechat_id,c.wxid,c.phone].join(' ').toLowerCase().indexOf(q) >= 0;
   });
   rows.sort(function(a,b){
-    if (a.starred !== b.starred) return b.starred - a.starred;
     return displayName(a).localeCompare(displayName(b), 'zh-Hans-CN');
   });
   var html = '';
   for (var i = 0; i < rows.length; i++) {
     var c = rows[i];
-    var tags = (c.tags || []).map(function(t){ return '<span class="tag">' + esc(t) + '</span>'; }).join('');
     html += '<div class="row" onclick="openDetail(' + c.id + ')">' + avatarHtml(c)
-      + '<div class="info"><div class="name">' + esc(displayName(c))
-      + (c.starred ? ' <span class="star">★</span>' : '') + '</div>'
-      + '<div class="sub">' + tags + esc(subLine(c)) + '</div></div></div>';
+      + '<div class="info"><div class="name">' + esc(displayName(c)) + '</div>'
+      + '<div class="sub">' + esc(subLine(c)) + '</div></div></div>';
   }
   document.getElementById('list').innerHTML = html || '<div class="meta" style="padding:30px;text-align:center">没有匹配的联系人</div>';
 }
@@ -302,10 +331,7 @@ function openDetail(id) {
   CUR = ALL.find(function(c){ return c.id === id; });
   if (!CUR) return;
   var c = CUR;
-  var region = [c.country, c.province, c.city].filter(Boolean).join(' · ');
-  var tags = (c.tags || []).map(function(t, idx){
-    return '<span class="chip">' + esc(t) + '<b onclick="removeTag(' + idx + ')">✕</b></span>';
-  }).join('');
+  var region = regionText(c);
   document.getElementById('detailBody').innerHTML =
     '<div class="card"><div class="profile-top">' + avatarHtml(c, true)
     + '<h2>' + esc(displayName(c)) + '</h2>'
@@ -323,20 +349,6 @@ function openDetail(id) {
     + (c.signature ? frowText('签名', c.signature) : '')
     + (c.description ? frowText('描述', c.description) : '')
     + '</div>'
-
-    + '<div class="sect">备注（微信同步字段，改动会保存在本应用）</div>'
-    + '<div class="card"><div class="frow"><input id="editRemark" style="flex:1;border:0;outline:none;font-size:15px" value="' + esc(c.remark) + '" placeholder="备注名"></div>'
-    + '<div class="inputline" style="padding-top:0"><button class="btn" onclick="saveField(\\'remark\\')">保存备注</button>'
-    + '<button class="btn gray" onclick="saveField(\\'star\\')">' + (c.starred ? '取消星标' : '加星标') + '</button></div></div>'
-
-    + '<div class="sect">标签</div>'
-    + '<div class="card"><div style="padding:12px 16px 2px">' + (tags || '<span class="sub" style="font-size:13px">暂无标签</span>') + '</div>'
-    + '<div class="inputline"><input id="tagInput" placeholder="新标签"><button class="btn" onclick="addTag()">添加</button></div></div>'
-
-    + '<div class="sect">笔记</div>'
-    + '<div class="card"><textarea id="editNotes" placeholder="写点什么…（见面印象、怎么认识的等）">' + esc(c.notes || '') + '</textarea>'
-    + '<div class="savehint" id="notesHint"></div>'
-    + '<div class="inputline" style="padding-top:0"><button class="btn" onclick="saveField(\\'notes\\')">保存笔记</button></div></div>'
 
     + '<div class="actions"><button class="btn" style="background:#ff3b30" onclick="delContact()">删除此联系人（仅本应用）</button></div>'
     + '<div style="height:30px"></div>';
@@ -362,35 +374,6 @@ function delContact() {
   }).catch(function(e){ if(e.message!=='unauthorized') alert('删除失败: '+e.message); });
 }
 
-function saveField(kind) {
-  if (!CUR) return;
-  var body = {};
-  if (kind === 'remark') body.remark = document.getElementById('editRemark').value.trim();
-  if (kind === 'notes') body.notes = document.getElementById('editNotes').value;
-  if (kind === 'star') body.starred = !CUR.starred;
-  api('/api/contacts/' + CUR.id, {method:'PATCH', body: JSON.stringify(body)}).then(function(){
-    if (body.starred !== undefined) CUR.starred = body.starred;
-    if (body.remark !== undefined) CUR.remark = body.remark;
-    if (body.notes !== undefined) { CUR.notes = body.notes; document.getElementById('notesHint').textContent = '已保存 ✓'; }
-    load(); openDetail(CUR.id);
-  }).catch(function(e){ if(e.message!=='unauthorized') alert('保存失败: '+e.message); });
-}
-function addTag() {
-  var v = document.getElementById('tagInput').value.trim();
-  if (!v || !CUR) return;
-  var tags = (CUR.tags || []).slice();
-  if (tags.indexOf(v) < 0) tags.push(v);
-  api('/api/contacts/' + CUR.id, {method:'PATCH', body: JSON.stringify({tags: tags})}).then(function(){
-    CUR.tags = tags; load(); openDetail(CUR.id);
-  });
-}
-function removeTag(idx) {
-  if (!CUR) return;
-  var tags = (CUR.tags || []).filter(function(_, i){ return i !== idx; });
-  api('/api/contacts/' + CUR.id, {method:'PATCH', body: JSON.stringify({tags: tags})}).then(function(){
-    CUR.tags = tags; load(); openDetail(CUR.id);
-  });
-}
 function copyText(t) {
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(function(){}, function(){});
   else { var i = document.createElement('input'); i.value = t; document.body.appendChild(i); i.select(); document.execCommand('copy'); i.remove(); }

@@ -3,5 +3,8 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-09-28",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true
+  "workers_dev": true,
+  "routes": [
+    { "pattern": "contacts.tuqingyu.xyz", "custom_domain": true }
+  ]
 }
