@@ -1,4 +1,4 @@
-// 用 miniprogram-ci 上传小程序开发版
+// 用 miniprogram-ci 做本地编译检查或上传小程序开发版
 // 用法：node ci/upload-miniprogram.mjs --private-key-path ci/profiles/private.wxd40973d90aa34b31.key
 // 说明：appid/密钥与 outfit-scorer 共用（同一小程序后台）
 import fs from "node:fs";
@@ -46,6 +46,19 @@ async function main() {
   const keyArg = args["private-key-path"] || "";
   const privateKeyPath = keyArg ? path.resolve(keyArg) : "";
   if (!appid) throw new Error("appid missing in miniprogram/project.config.json");
+  const setting = { es6: true, es7: true, minify: true, autoPrefixWXSS: true };
+  const projectOptions = { appid, type: "miniProgram", projectPath, ignores: ["node_modules/**/*"] };
+  if (process.argv.includes("--check")) {
+    const ci = loadMiniprogramCi();
+    // 本地检查使用编译器默认项目配置，无需读取上传密钥或请求线上项目属性。
+    const project = new ci.Project({
+      ...projectOptions, privateKey: "offline", attr: async () => ci.DefaultProjectAttr,
+    });
+    const files = await ci.getCompiledResult({ project, setting, threads: 2 });
+    console.log(`小程序离线编译通过，共 ${Object.keys(files).length} 个文件`);
+    // miniprogram-ci 的编译子进程会保持 IPC 连接。
+    process.exit(0);
+  }
   if (!privateKeyPath || !fs.existsSync(privateKeyPath) || !fs.statSync(privateKeyPath).isFile()) {
     throw new Error(
       "WeChat upload private key not found. Pass --private-key-path (小程序后台 → 开发管理 → 开发设置 → 小程序代码上传)"
@@ -58,13 +71,7 @@ async function main() {
   if (!Number.isInteger(robot) || robot < 1 || robot > 30) throw new Error("robot must be 1-30");
   const desc = args.desc || "contacts-app " + gitCommit();
 
-  const project = new ci.Project({
-    appid,
-    type: "miniProgram",
-    projectPath,
-    privateKeyPath,
-    ignores: ["node_modules/**/*"],
-  });
+  const project = new ci.Project({ ...projectOptions, privateKeyPath });
 
   console.log(`UPLOAD_START appid=${appid} version=${version} robot=${robot} commit=${gitCommit()}`);
   const result = await ci.upload({
@@ -72,7 +79,7 @@ async function main() {
     version,
     desc,
     robot,
-    setting: { es6: true, es7: true, minify: true, autoPrefixWXSS: true },
+    setting,
     onProgressUpdate: (p) => console.log(typeof p === "string" ? p : JSON.stringify(p)),
   });
   console.log(`UPLOAD_RESULT ${JSON.stringify(result || {})}`);

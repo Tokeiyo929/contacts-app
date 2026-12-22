@@ -1,21 +1,21 @@
 {
   "name": "contacts-app",
   "version": "0.1.0",
-  "description": "",
+  "description": "家庭联系人小程序与 Cloudflare Worker API",
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
-    "test": "node scripts/test_local.mjs",
+    "test": "node --test",
+    "check:mp": "node ci/upload-miniprogram.mjs --check",
     "upload:mp": "node ci/upload-miniprogram.mjs --private-key-path ci/profiles/private.wxd40973d90aa34b31.key"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "wrangler": "^4.156.0"
   }
 }

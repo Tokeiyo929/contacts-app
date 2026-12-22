@@ -1,110 +1,75 @@
-// 联系人应用 - Cloudflare Worker（纯 API，网页版已移除，小程序为唯一入口）
-// 数据存 Neon Postgres（contacts 表，族记亲人）
 import { neon } from "@neondatabase/serverless";
+import { contacts } from "./contacts.js";
 
 const json = (data, status = 200) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-  });
+  Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+const error = (message, status) => json({ error: message }, status);
 
-const text = (body) =>
-  new Response(body, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+async function readObject(request) {
+  const body = await request.json().catch(() => null);
+  return body && typeof body === "object" && !Array.isArray(body) ? body : null;
+}
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
+function validFields(body, keys) {
+  if (!body || !keys.some((key) => key in body)) return false;
+  for (const key of keys) {
+    if (!(key in body)) continue;
+    if (key === "tags") {
+      if (body.tags === null || typeof body.tags !== "object") return false;
+    } else if (typeof body[key] !== "string") return false;
+  }
+  return true;
+}
 
-    if (typeof env.DATABASE_URL !== "string" || !env.DATABASE_URL) {
-      return json({ error: "DATABASE_URL missing" }, 500);
-    }
-    if (typeof env.CONTACTS_PIN !== "string" || !env.CONTACTS_PIN) {
-      return json({ error: "CONTACTS_PIN missing" }, 500);
-    }
+export function createWorker(connect = neon) {
+  return {
+    async fetch(request, env) {
+      const { pathname } = new URL(request.url);
+      const { method } = request;
+      if (pathname === "/" || pathname === "/index.html") return new Response("contacts-app API");
+      if (!pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
+      if (!env.DATABASE_URL || !env.CONTACTS_PIN) return error("服务未配置", 500);
 
-    // ---------- 登录 ----------
-    if (url.pathname === "/api/login" && request.method === "POST") {
-      const { pin } = await request.json().catch(() => ({}));
-      if (pin === env.CONTACTS_PIN) return json({ ok: true });
-      return json({ error: "PIN 错误" }, 401);
-    }
-
-    // ---------- API 鉴权 ----------
-    if (url.pathname.startsWith("/api/")) {
-      const pin = request.headers.get("X-Pin");
-      if (pin !== env.CONTACTS_PIN) return json({ error: "未登录" }, 401);
-      const sql = neon(env.DATABASE_URL);
-
-      try {
-        // 列表
-        if (url.pathname === "/api/contacts" && request.method === "GET") {
-          const rows = await sql`
-            SELECT id, wxid, wechat_id, remark, nickname, phone, country, province, city,
-                   prefix, signature, description, avatar_url, tags, notes, starred,
-                   added_at, updated_at
-            FROM contacts ORDER BY id`;
-          return json({ contacts: rows });
-        }
-
-        // 新增
-        if (url.pathname === "/api/contacts" && request.method === "POST") {
-          const b = await request.json();
-          const wxid = (b.wxid || "").trim() || "local_" + Date.now().toString(36);
-          const r = await sql`
-            INSERT INTO contacts (wxid, wechat_id, remark, nickname, phone, description)
-            VALUES (${wxid}, ${b.wechat_id || ""}, ${b.remark || ""}, ${b.nickname || ""},
-                    ${b.phone || ""}, ${b.description || ""})
-            ON CONFLICT (wxid) DO UPDATE SET remark = EXCLUDED.remark, updated_at = now()
-            RETURNING id`;
-          return json({ ok: true, id: r[0]?.id });
-        }
-
-        // 详情
-        const idMatch = url.pathname.match(/^\/api\/contacts\/(\d+)$/);
-        if (idMatch && request.method === "GET") {
-          const rows = await sql`SELECT * FROM contacts WHERE id = ${Number(idMatch[1])}`;
-          if (!rows.length) return json({ error: "不存在" }, 404);
-          return json({ contact: rows[0] });
-        }
-
-        // 更新（白名单字段，参数化查询）
-        if (idMatch && request.method === "PATCH") {
-          const b = await request.json();
-          const id = Number(idMatch[1]);
-          const params = [];
-          const sets = [];
-          const push = (col, val) => { params.push(val); sets.push(`${col} = $${params.length}`); };
-          if (typeof b.remark === "string") push("remark", b.remark);
-          if (typeof b.prefix === "string") push("prefix", b.prefix);
-          if (typeof b.notes === "string") push("notes", b.notes);
-          if (typeof b.starred === "boolean") push("starred", b.starred);
-          if (typeof b.phone === "string") push("phone", b.phone);
-          if (Array.isArray(b.tags)) push("tags", JSON.stringify(b.tags));
-          if (!sets.length) return json({ error: "无可更新字段" }, 400);
-          sets.push("updated_at = now()");
-          params.push(id);
-          const rows = await sql.query(
-            `UPDATE contacts SET ${sets.join(", ")} WHERE id = $${params.length} RETURNING *`, params);
-          if (!rows.length) return json({ error: "不存在" }, 404);
-          return json({ ok: true, contact: rows[0] });
-        }
-
-        // 删除（仅删除本应用记录，不影响微信）
-        if (idMatch && request.method === "DELETE") {
-          const id = Number(idMatch[1]);
-          const rows = await sql`DELETE FROM contacts WHERE id = ${id} RETURNING id`;
-          if (!rows.length) return json({ error: "不存在" }, 404);
-          return json({ ok: true });
-        }
-
-        return json({ error: "not found" }, 404);
-      } catch (e) {
-        return json({ error: String(e.message || e) }, 500);
+      if (pathname === "/api/login" && method === "POST") {
+        const body = await readObject(request);
+        if (!body || typeof body.pin !== "string") return error("请输入访问密码", 400);
+        return body.pin === env.CONTACTS_PIN ? json({ ok: true }) : error("密码错误", 401);
       }
-    }
+      if (request.headers.get("X-Pin") !== env.CONTACTS_PIN) return error("未登录", 401);
 
-    // ---------- 占位（网页版已移除） ----------
-    if (url.pathname === "/" || url.pathname === "/index.html") return text("contacts-app API");
-    return new Response("Not found", { status: 404 });
-  },
-};
+      const route = pathname.match(/^\/api\/contacts(?:\/(\d+))?$/);
+      if (!route) return error("接口不存在", 404);
+      const collection = route[1] === undefined;
+      const id = Number(route[1]);
+      if (!collection && !Number.isSafeInteger(id)) return error("联系人编号无效", 400);
+      try {
+        const store = contacts(connect(env.DATABASE_URL));
+        if (method === "GET") {
+          if (collection) return json({ contacts: await store.list() });
+          const contact = await store.get(id);
+          return contact ? json({ contact }) : error("联系人不存在", 404);
+        }
+        if (collection && method === "POST") {
+          const body = await readObject(request);
+          if (!validFields(body, ["name", "phone", "description", "tags"])) return error("联系人资料无效", 400);
+          return json({ ok: true, id: await store.create(body) });
+        }
+        if (!collection && method === "PATCH") {
+          const body = await readObject(request);
+          if (!validFields(body, ["name", "phone", "notes", "tags"])) return error("更新字段无效", 400);
+          return await store.update(id, body) ? json({ ok: true }) : error("联系人不存在", 404);
+        }
+        if (!collection && method === "DELETE") {
+          return await store.remove(id) ? json({ ok: true }) : error("联系人不存在", 404);
+        }
+        return error("不支持此操作", 405);
+      } catch (e) {
+        if (e.code === "22003" && !collection) return error("联系人编号无效", 400);
+        console.error("Contacts query failed", e.code || e.name);
+        return error("服务暂时不可用，请稍后重试", 500);
+      }
+    },
+  };
+}
+
+export default createWorker();

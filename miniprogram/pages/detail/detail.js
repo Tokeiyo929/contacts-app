@@ -1,67 +1,70 @@
-const api = require("../../utils/api");
+const contacts = require("../../utils/contacts");
 const { displayName, colorFor, initialOf, dateText, regionText } = require("../../utils/format");
 
 Page({
-  data: {
-    c: null,
-    name: "",
-    initial: "",
-    color: "#4a90d9",
-    region: "",
-    addedText: "",
-    prefix: "",
-    loading: true,
-    error: "",
+  data: { profile: null, loading: true, error: "", invalid: false },
+
+  onLoad({ id }) {
+    if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id))) {
+      this.setData({ loading: false, invalid: true, error: "联系人编号无效" });
+      return;
+    }
+    this.id = Number(id);
+    return this.load();
   },
 
-  onLoad(query) {
-    this.id = Number(query.id);
-    this.load();
+  onUnload() {
+    this.disposed = true;
   },
 
-  load() {
+  async load() {
+    if (this.pending || this.data.invalid) return;
+    this.pending = true;
     this.setData({ loading: true, error: "" });
-    api
-      .getContact(this.id)
-      .then((res) => this.apply(res.contact))
-      .catch((e) => {
-        if (e.unauthorized) {
-          wx.navigateBack();
-          return;
-        }
-        this.setData({ loading: false, error: e.message });
+    try {
+      const contact = await contacts.get(this.id);
+      if (this.disposed) return;
+      this.setData({
+        profile: {
+          name: displayName(contact),
+          initial: initialOf(contact),
+          color: colorFor(contact.id),
+          avatar: contact.avatar_url || "",
+          phone: String(contact.phone || "").trim(),
+          region: regionText(contact),
+          added: dateText(contact.added_at),
+          description: contact.description || "",
+        },
+        loading: false,
       });
+    } catch (e) {
+      if (!this.disposed) this.setData({ loading: false, error: e.message });
+    } finally {
+      this.pending = false;
+    }
   },
 
-  apply(c) {
-    this.setData({
-      c,
-      name: displayName(c),
-      initial: initialOf(c),
-      color: colorFor(c.id),
-      region: regionText(c),
-      addedText: dateText(c.added_at),
-      prefix: c.prefix || "",
-      loading: false,
-      error: "",
+  onAvatarError() {
+    this.setData({ "profile.avatar": "" });
+  },
+
+  copyPhone() {
+    const phone = this.data.profile && this.data.profile.phone;
+    if (!phone) return;
+    wx.setClipboardData({
+      data: phone,
+      fail: () => wx.showToast({ title: "复制失败，请重试", icon: "none" }),
     });
   },
 
-  /* ---------- 详情字段 ---------- */
-  onAvatarError() {
-    this.setData({ "c.avatar_url": "" });
-  },
-
-  copyField(e) {
-    const field = e.currentTarget.dataset.field;
-    let value = this.data.c ? this.data.c[field] : "";
-    if (value == null) value = "";
-    wx.setClipboardData({ data: String(value) });
-  },
-
   callPhone() {
-    const phone = this.data.c && this.data.c.phone;
+    const phone = this.data.profile && this.data.profile.phone;
     if (!phone) return;
-    wx.makePhoneCall({ phoneNumber: phone, fail: () => {} });
+    wx.makePhoneCall({
+      phoneNumber: phone.replace(/[\s()（）-]/g, ""),
+      fail({ errMsg }) {
+        if (!/cancel/i.test(errMsg)) wx.showToast({ title: "拨打失败，请检查号码", icon: "none" });
+      },
+    });
   },
 });

@@ -1,46 +1,39 @@
-<block wx:if="{{c}}">
+<block wx:if="{{profile}}">
   <!-- 头像 + 名字 -->
   <view class="profile">
-    <view class="avatar-big" style="background:{{color}}">
-      <image wx:if="{{c.avatar_url}}" class="avatar-big-img" src="{{c.avatar_url}}"
+    <view class="avatar-big" style="background:{{profile.color}}">
+      <image wx:if="{{profile.avatar}}" class="avatar-big-img" src="{{profile.avatar}}"
              mode="aspectFill" binderror="onAvatarError" />
-      <text class="avatar-big-text">{{initial}}</text>
+      <text class="avatar-big-text">{{profile.initial}}</text>
     </view>
-    <view class="profile-name">{{name}}</view>
-    <view class="prefix-badge" wx:if="{{prefix}}">{{prefix}}</view>
+    <view class="profile-name">{{profile.name}}</view>
   </view>
 
   <!-- 手机号 -->
-  <view class="card" wx:if="{{c.phone}}">
+  <view class="card" wx:if="{{profile.phone}}">
     <view class="frow">
       <text class="flabel">手机号</text>
-      <text class="fval">{{c.phone}}</text>
-      <text class="mini" data-field="phone" bindtap="copyField">复制</text>
+      <text class="fval">{{profile.phone}}</text>
     </view>
     <view class="actions">
       <button class="btn" bindtap="callPhone">📞 打电话</button>
-      <button class="btn ghost" data-field="phone" bindtap="copyField">复制号码</button>
+      <button class="btn ghost" bindtap="copyPhone">复制号码</button>
     </view>
   </view>
 
   <!-- 基本资料 -->
-  <view class="card" wx:if="{{c.wechat_id || region || c.description || addedText}}">
-    <view class="frow" wx:if="{{c.wechat_id}}">
-      <text class="flabel">微信号</text>
-      <text class="fval">{{c.wechat_id}}</text>
-      <text class="mini" data-field="wechat_id" bindtap="copyField">复制</text>
-    </view>
-    <view class="frow" wx:if="{{region}}">
+  <view class="card" wx:if="{{profile.region || profile.description || profile.added}}">
+    <view class="frow" wx:if="{{profile.region}}">
       <text class="flabel">地区</text>
-      <text class="fval">{{region}}</text>
+      <text class="fval">{{profile.region}}</text>
     </view>
-    <view class="frow" wx:if="{{addedText}}">
+    <view class="frow" wx:if="{{profile.added}}">
       <text class="flabel">加好友</text>
-      <text class="fval">{{addedText}}</text>
+      <text class="fval">{{profile.added}}</text>
     </view>
-    <view class="frow" wx:if="{{c.description}}">
+    <view class="frow" wx:if="{{profile.description}}">
       <text class="flabel">描述</text>
-      <text class="fval">{{c.description}}</text>
+      <text class="fval">{{profile.description}}</text>
     </view>
   </view>
 </block>
@@ -48,5 +41,5 @@
 <view class="state" wx:elif="{{loading}}">加载中…</view>
 <view class="state" wx:else>
   <view>{{error || '未找到该联系人'}}</view>
-  <button class="btn ghost retry" bindtap="load">重试</button>
+  <button wx:if="{{!invalid}}" class="btn ghost retry" bindtap="load">重试</button>
 </view>

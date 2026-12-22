@@ -1,137 +1,114 @@
-const api = require("../../utils/api");
-const { displayName, subLine, colorFor, initialOf } = require("../../utils/format");
+const navigation = require("../../utils/navigation");
+const contacts = require("../../utils/contacts");
+const { buildDirectory, filterDirectory } = require("../../utils/directory");
 
 Page({
   data: {
-    loggedIn: false,
-    pinInput: "",
-    loginErr: "",
-    loggingIn: false,
-    items: [],
-    total: 0,
-    keyword: "",
-    loading: false,
-    loadErr: "",
+    loggedIn: false, pinInput: "", loginErr: "", loggingIn: false,
+    items: [], total: 0, keyword: "", loading: false, loadErr: "",
   },
 
-  onLoad() {
-    this.setData({ loggedIn: !!api.getPin() });
+  onLoad(query = {}) {
+    this.entries = [];
+    this.setData({
+      loggedIn: !!contacts.getPin(),
+      loginErr: query.expired ? "登录已失效，请重新登录" : "",
+    });
   },
 
-  openTree() {
-    wx.navigateTo({ url: "/pages/tree/tree" });
-  },
-
-  // 从详情页返回时静默刷新
   onShow() {
-    if (this.data.loggedIn) this.refresh();
+    this.navigating = false;
+    if (this.data.loggedIn) return this.refresh();
   },
 
-  onPullDownRefresh() {
-    this.refresh();
-    wx.stopPullDownRefresh();
+  onUnload() {
+    this.disposed = true;
+  },
+
+  lock() {
+    this.rows = null;
+    this.entries = [];
+    this.setData({ loggedIn: false, keyword: "", items: [], total: 0, loading: false, loadErr: "" });
+    contacts.lock();
+  },
+
+  async onPullDownRefresh() {
+    try {
+      if (this.data.loggedIn) await this.refresh(true);
+    } finally {
+      wx.stopPullDownRefresh();
+    }
   },
 
   onPinInput(e) {
     this.setData({ pinInput: e.detail.value, loginErr: "" });
   },
 
-  doLogin() {
-    const pin = (this.data.pinInput || "").trim();
-    if (!pin) {
-      this.setData({ loginErr: "请输入访问密码" });
-      return;
-    }
-    if (this.data.loggingIn) return;
+  async doLogin() {
+    if (this.data.loggingIn || this.data.loggedIn) return;
+    const pin = this.data.pinInput.trim();
+    if (!pin) return this.setData({ loginErr: "请输入访问密码" });
     this.setData({ loggingIn: true, loginErr: "" });
-    api
-      .login(pin)
-      .then(() => {
-        api.setPin(pin);
-        this.setData({ loggedIn: true, loggingIn: false, pinInput: "" });
-        this.refresh();
-      })
-      .catch((e) => {
-        this.setData({ loggingIn: false, loginErr: e.message || "密码错误" });
-      });
+    try {
+      await contacts.login(pin);
+      if (this.disposed) return;
+      this.setData({ loggedIn: true, loggingIn: false, pinInput: "" });
+      await this.refresh();
+    } catch (e) {
+      if (!this.disposed) this.setData({ loggingIn: false, loginErr: e.message });
+    }
   },
 
-  refresh() {
-    if (this._loading) return;
-    this._loading = true;
-    if (!this.data.items.length) this.setData({ loading: true, loadErr: "" });
-    api
-      .listContacts()
-      .then((res) => {
-        const contacts = res.contacts || [];
-        this._items = contacts.map((c) => {
-          const ts = c.added_at ? new Date(c.added_at).getTime() : NaN;
-          return {
-            id: c.id,
-            name: displayName(c),
-            sub: subLine(c),
-            prefix: c.prefix || "",
-            initial: initialOf(c),
-            color: colorFor(c.id),
-            avatar: c.avatar_url || "",
-            addedTs: Number.isFinite(ts) ? ts : Number.MAX_SAFE_INTEGER,
-            haystack: [c.remark, c.nickname, c.wechat_id, c.wxid, c.phone]
-              .filter(Boolean)
-              .join(" ")
-              .toLowerCase(),
-          };
-        });
-        this.setData({ total: contacts.length, loading: false, loadErr: "" });
-        this.applyFilter();
-      })
-      .catch((e) => {
-        if (e.unauthorized) {
-          this.setData({ loggedIn: false, pinInput: "", items: [], total: 0 });
-          return;
-        }
-        this.setData({ loading: false, loadErr: e.message });
-      })
-      .then(() => {
-        this._loading = false;
+  async refresh(force = false) {
+    if (!this.rows || force) this.setData({ loading: true, loadErr: "" });
+    try {
+      const rows = await contacts.list(force);
+      if (this.disposed || !this.data.loggedIn) return;
+      if (rows === this.rows) {
+        if (this.data.loading) this.setData({ loading: false });
+        return;
+      }
+      this.entries = buildDirectory(rows);
+      this.rows = rows;
+      this.setData({
+        total: rows.length, items: filterDirectory(this.entries, this.data.keyword),
+        loading: false, loadErr: "",
       });
-  },
-
-  applyFilter() {
-    const q = (this.data.keyword || "").trim().toLowerCase();
-    let items = this._items || [];
-    if (q) items = items.filter((it) => it.haystack.indexOf(q) >= 0);
-    // 按认识时间（加好友时间）从早到晚；没有时间的排最后，同时段按姓名
-    items = items.slice().sort((a, b) => {
-      const diff = a.addedTs - b.addedTs;
-      if (diff) return diff;
-      return a.name.localeCompare(b.name, "zh-Hans-CN");
-    });
-    this.setData({ items });
+    } catch (e) {
+      if (!this.disposed && this.data.loggedIn) this.setData({ loading: false, loadErr: e.message });
+    }
   },
 
   onSearch(e) {
-    this.setData({ keyword: e.detail.value });
-    this.applyFilter();
+    this.applyFilter(e.detail.value);
   },
 
   clearSearch() {
-    this.setData({ keyword: "" });
-    this.applyFilter();
+    this.applyFilter("");
+  },
+
+  applyFilter(keyword) {
+    this.setData({ keyword, items: filterDirectory(this.entries, keyword) });
   },
 
   retry() {
-    this.refresh();
+    return this.refresh(true);
+  },
+
+  openTree() {
+    navigation.navigate(this, "/pages/tree/tree");
   },
 
   openDetail(e) {
-    const id = e.currentTarget.dataset.id;
-    wx.navigateTo({ url: "/pages/detail/detail?id=" + id });
+    navigation.openDetail(this, e.currentTarget.dataset.id);
   },
 
   onAvatarError(e) {
-    const index = e.currentTarget.dataset.index;
-    if (index === undefined) return;
-    const key = "items[" + index + "].avatar";
-    this.setData({ [key]: "" });
+    const { id, src } = e.currentTarget.dataset;
+    const entry = this.entries.find(({ row }) => row.id === id);
+    if (!entry || entry.row.avatar !== src) return;
+    entry.row.avatar = "";
+    const index = this.data.items.findIndex((item) => item.id === id);
+    if (index >= 0) this.setData({ ["items[" + index + "].avatar"]: "" });
   },
 });
