@@ -1,13 +1,11 @@
 {
   "name": "contacts-app",
   "version": "0.1.0",
-  "description": "家庭联系人小程序与 Cloudflare Worker API",
+  "description": "家庭联系人 iOS 客户端的 Cloudflare Worker API",
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
-    "test": "node --test",
-    "check:mp": "node ci/upload-miniprogram.mjs --check",
-    "upload:mp": "node ci/upload-miniprogram.mjs --private-key-path ci/profiles/private.wxd40973d90aa34b31.key"
+    "test": "node --test"
   },
   "license": "ISC",
   "type": "module",

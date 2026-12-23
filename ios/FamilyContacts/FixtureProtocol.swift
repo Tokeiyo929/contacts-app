@@ -1,0 +1,48 @@
+#if DEBUG
+import Foundation
+
+final class FixtureProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var status = 200
+    private static var count = 0
+    static var listCount: Int { lock.withLock { count } }
+    static func nextStatus(_ code: Int) { lock.withLock { status = code } }
+
+    private static let directory = #"""
+    {"contacts":[
+      {"id":0,"name":"林知远","phone":"(010) 5555-0100","province":"Fujian","city":"Fuzhou","description":"生于 1954 年，喜欢摄影和园艺。\n每年春节都会整理全家福，给大家寄一份相册。","added_at":"2020-06-01T11:00:00.000Z","tags":{"zid":20,"gen":1,"sp":[21]}},
+      {"id":1,"name":"周兰","phone":"010 5555 0101","description":"生于 1956","added_at":"2020-06-02T00:00:00Z","tags":{"zid":21}},
+      {"id":2,"name":"林晓","description":"生于 1980","tags":{"zid":22,"pa":[20,21],"sp":[23]}},
+      {"id":3,"name":"陈云","phone":"+1 (202) 555-0142","tags":{"zid":23}},
+      {"id":4,"name":"林安","city":"Shanghai","province":"Shanghai","description":"生于 2010 年","tags":{"zid":24,"pa":[22,23]}},
+      {"id":5,"name":"林远帆（海外工作，周末联系）","phone":"+1 202 555 0105","avatar_url":"https://fixture.invalid/missing","tags":{"zid":25,"pa":[20,21]}},
+      {"id":6,"name":"","tags":[]}
+    ]}
+    """#
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url, url.host == "contacts.tuqingyu.xyz",
+              url.path == "/api/login" || url.path == "/api/contacts" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
+            return
+        }
+        let list = url.path == "/api/contacts"
+        let status = Self.lock.withLock {
+            if list { Self.count += 1 }
+            defer { Self.status = 200 }
+            return Self.status
+        }
+        if list { Thread.sleep(forTimeInterval: 0.25) }
+        let valid = list ? request.httpMethod == "GET" && request.value(forHTTPHeaderField: "X-Pin") == "fixture"
+                         : request.httpMethod == "POST"
+        let response = HTTPURLResponse(url: url, statusCode: valid ? status : 400, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data((list ? Self.directory : #"{"ok":true}"#).utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+#endif

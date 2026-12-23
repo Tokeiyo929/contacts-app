@@ -4,8 +4,15 @@ node_modules/
 .env
 *.db
 *.json.bak
-ci/profiles/*.key
-ci/output/
+*.key
+*.ipa
+*.p12
+*.mobileprovision
+xcuserdata/
+DerivedData/
+ios/build/
+*.xcuserstate
+.DS_Store
 backup/
 UserConfig.ini
 .zcode/
