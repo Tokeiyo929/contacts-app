@@ -103,6 +103,8 @@ enum TestRun {
         await directory.refresh()
         try check(FixtureProtocol.listCount == 1 && directory.contacts.count == 7)
         directory.search = "（010） 5555"
+        try check(directory.filtered.map(\.id) == [0, 1])
+        directory.search = "（010） 5555-0100"
         try check(directory.filtered.map(\.id) == [0])
         FixtureProtocol.nextStatus(500)
         await directory.refresh(force: true)

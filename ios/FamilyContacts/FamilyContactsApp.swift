@@ -17,7 +17,7 @@ struct FamilyContactsApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
+            ZStack {
                 if model.signedIn {
                     NavigationStack(path: $model.path) {
                         DirectoryView()
