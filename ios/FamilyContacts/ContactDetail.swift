@@ -11,7 +11,7 @@ struct ContactDetail: View {
         List {
             RefreshError()
             if let person = model.contacts.first(where: { $0.id == id }) {
-                let profile = FamilyProfile(person, relatives: model.family.relatives(of: id))
+                let profile = FamilyProfile(relatives: model.family.relatives(of: id))
                 Section {
                     FamilyPortrait(person: person, profile: profile)
                         .listRowInsets(EdgeInsets())
@@ -21,33 +21,31 @@ struct ContactDetail: View {
                 if !profile.siblings.isEmpty {
                     Section("兄弟姐妹 · \(profile.siblings.count)") {
                         ForEach(profile.siblings) { member in
-                            if let sibling = member.person {
-                                NavigationLink(value: sibling.id) {
-                                    HStack(spacing: 12) {
-                                        Avatar(person: sibling, size: 44)
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(sibling.name).font(.headline).fixedSize(horizontal: false, vertical: true)
-                                            let info = [member.role == "兄弟姐妹" ? nil : member.role,
-                                                        sibling.birthYear.map { "\($0) 年生" }].compactMap { $0 }
-                                            if !info.isEmpty {
-                                                Text(info.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
-                                            }
+                            let sibling = member.person
+                            NavigationLink(value: sibling.id) {
+                                HStack(spacing: 12) {
+                                    Avatar(person: sibling, size: 44)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(sibling.name).font(.headline).fixedSize(horizontal: false, vertical: true)
+                                        let info = [member.role == "兄弟姐妹" ? nil : member.role,
+                                                    sibling.birthYear.map { "\($0) 年生" }].compactMap { $0 }
+                                        if !info.isEmpty {
+                                            Text(info.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
                                         }
                                     }
-                                    .padding(.vertical, 4)
                                 }
-                            } else {
-                                Label(member.name, systemImage: "person.crop.circle")
+                                .padding(.vertical, 4)
                             }
                         }
                     }
                 }
                 Section {
+                    if !person.courtesyName.isEmpty { LabeledContent("字", value: person.courtesyName) }
                     if !person.region.isEmpty { LabeledContent("地区", value: person.region) }
                     if let date = person.added {
                         LabeledContent("添加日期") { Text(date, format: .dateTime.year().month().day()) }
                     }
-                    if !profile.notes.isEmpty { Text(profile.notes).textSelection(.enabled) }
+                    if !person.notes.isEmpty { Text(person.notes).textSelection(.enabled) }
                 }
             } else if model.error == nil {
                 ContentUnavailableView("未找到联系人", systemImage: "person.crop.circle.badge.questionmark")

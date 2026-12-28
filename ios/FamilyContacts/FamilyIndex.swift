@@ -46,8 +46,8 @@ struct FamilyIndex {
             .subtracting(ancestors).subtracting(offspring).subtracting(spouses).subtracting([focus])
         func members(_ indices: Set<Int>) -> [Contact] {
             indices.sorted { a, b in
-                let yearA = people[a].birthYear ?? "9999"
-                let yearB = people[b].birthYear ?? "9999"
+                let yearA = people[a].birthYear ?? Int.max
+                let yearB = people[b].birthYear ?? Int.max
                 return (yearA, a) < (yearB, b)
             }.map { people[$0] }
         }

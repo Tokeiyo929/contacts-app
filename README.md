@@ -9,7 +9,7 @@
 - 首次使用或从密码版升级时，用知序（ai-girlfriend）已配置的机主手机号登录。输入中国大陆手机号，获取 6 位短信验证码，5 分钟内完成验证。每次发送至少间隔 60 秒，24 小时内最多 5 次。
 - 钥匙串只保存本机的会话令牌。会话有效期为 180 天，重新登录会替换上一次的家庭联系人会话，不影响知序或朋友。点列表左上角的退出按钮会立即清除本机会话和内存缓存，并尝试撤销服务端会话。离线退出时旧令牌在下次登录或到期后失效。联系人接口返回 401 时自动回到登录页。
 - 按姓名或手机号搜索，忽略大小写、空格、括号与连字符。列表按添加时间升序排列，缺少时间的排在末尾，同一时间按姓名排序。点按联系人可查看资料、复制号码和拨号。
-- 详情页以当前联系人为中心，上方显示父母，下方显示子女，另列配偶和兄弟姐妹。点按带箭头的亲属可查看对方资料。只有文字记录时不按姓名猜测身份。亲属和出生年份在关系图中展示，普通备注单独保留。布局参考了 [Gramps Web 的上下代视图](https://github.com/gramps-project/gramps-web/blob/main/src/charts/TreeChart.js) 和 [webtrees 的家庭分组](https://github.com/fisharebest/webtrees/tree/main/resources/views/modules/relatives)。
+- 详情页以当前联系人为中心，上方显示父母，下方显示子女，另列配偶和兄弟姐妹。点按带箭头的亲属可查看对方资料。性别、出生年份和已故标记在关系图中展示，字和备注单独显示。缺少性别时用中性称谓。布局参考了 [Gramps Web 的上下代视图](https://github.com/gramps-project/gramps-web/blob/main/src/charts/TreeChart.js) 和 [webtrees 的家庭分组](https://github.com/fisharebest/webtrees/tree/main/resources/views/modules/relatives)。
 - 列表和详情共享一分钟的内存缓存。下拉立即刷新。刷新失败时可继续查看已有资料或点「重试」。
 
 ## 测试和发布
@@ -43,6 +43,8 @@ npx wrangler deploy --dry-run
 
 ## 数据与 API
 
+- 升级旧库时，在部署新版 Worker 前执行 [001_contact_profile.sql](migrations/001_contact_profile.sql)。迁移会在一个事务内建列并一次性导入旧族记记录，将普通文字保留在备注中，保留原描述及亲属编号。列已齐全时再次运行会跳过，不会覆盖修改或清空的字段。
+- `contacts` 新增 `gender`（男或女）、`birth_year`（四位整数）、`is_deceased`（布尔值）和 `courtesy_name`（字）。未知值为 `null`，PATCH 时传 `null` 可清空，省略则保留。旧版 `description` 仅用于兼容，日常读写不会从它推断任何资料。
 - `people` 保存 `id, name, phone, province, city, description, avatar_url, notes, added_at`。新增使用现有的 `contacts_seq` 序列。
 - `contacts.id` 关联 `people.id`，`contacts.tags` 为 JSONB。亲属关系使用对象形式，例如 `{"zid":10,"gen":2,"pa":[3],"sp":[11]}`。其中 `zid` 是族记编号，`pa` 和 `sp` 分别是父母和配偶的族记编号。打开详情使用联系人编号。
 - 联系人接口和退出登录需要请求头 `Authorization: Bearer <token>`。写入时 `tags` 是完整替换，旧式标签数组不包含亲属关系。更新联系人时要保留关系字段。
@@ -54,6 +56,6 @@ npx wrangler deploy --dry-run
 | POST | `/auth/logout` | 撤销当前会话 |
 | GET | `/api/contacts` | 返回 `{ contacts }` |
 | GET | `/api/contacts/:id` | 返回 `{ contact }` |
-| POST | `/api/contacts` | 新增，支持 name、phone、description、tags |
-| PATCH | `/api/contacts/:id` | 更新 name、phone、notes、tags |
+| POST | `/api/contacts` | 新增，支持 name、phone、notes、tags、gender、birth_year、is_deceased、courtesy_name 和旧版 description |
+| PATCH | `/api/contacts/:id` | 更新 name、phone、notes、tags、gender、birth_year、is_deceased、courtesy_name |
 | DELETE | `/api/contacts/:id` | 删除联系人及其对应的 people 记录 |

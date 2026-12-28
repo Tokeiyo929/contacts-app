@@ -36,11 +36,22 @@ async function readObject(request) {
   return body && typeof body === "object" && !Array.isArray(body) ? body : null;
 }
 
+const editable = ["name", "phone", "notes", "tags", "gender", "birth_year", "is_deceased", "courtesy_name"];
+
 function validFields(body, keys) {
   if (!body || !keys.some((key) => key in body)) return false;
   for (const key of keys) {
     if (!(key in body)) continue;
-    if (key === "tags") {
+    if (key === "gender") {
+      if (![null, "男", "女"].includes(body[key])) return false;
+    } else if (key === "birth_year") {
+      const year = body[key];
+      if (year !== null && (!Number.isInteger(year) || year < 1000 || year > new Date().getUTCFullYear())) return false;
+    } else if (key === "is_deceased") {
+      if (body[key] !== null && typeof body[key] !== "boolean") return false;
+    } else if (key === "courtesy_name") {
+      if (body[key] !== null && typeof body[key] !== "string") return false;
+    } else if (key === "tags") {
       if (body.tags === null || typeof body.tags !== "object") return false;
     } else if (typeof body[key] !== "string") return false;
   }
@@ -71,12 +82,12 @@ export function createWorker(connect = neon) {
         }
         if (collection && method === "POST") {
           const body = await readObject(request);
-          if (!validFields(body, ["name", "phone", "description", "tags"])) return error("联系人资料无效", 400);
+          if (!validFields(body, [...editable, "description"])) return error("联系人资料无效", 400);
           return json({ ok: true, id: await store.create(body) });
         }
         if (!collection && method === "PATCH") {
           const body = await readObject(request);
-          if (!validFields(body, ["name", "phone", "notes", "tags"])) return error("更新字段无效", 400);
+          if (!validFields(body, editable)) return error("更新字段无效", 400);
           return await store.update(id, body) ? json({ ok: true }) : error("联系人不存在", 404);
         }
         if (!collection && method === "DELETE") {

@@ -7,7 +7,7 @@ enum CoreTests {
         let sample = #"""
         [
           {"id":0,"name":" A b ","phone":"+86 （138） 0000-1234","added_at":"2021-06-08T00:00:00.000Z","tags":"{\"zid\":0,\"gen\":\"2\",\"pa\":[2,2,0,44]}"},
-          {"id":"1","name":"B","description":"·女 生于 1990","tags":{"zid":1,"sp":[0,0],"gen":3}},
+          {"id":"1","name":"B","gender":"女","birth_year":1990,"tags":{"zid":1,"sp":[0,0],"gen":3}},
           {"id":2,"name":"C","added_at":"2020-01-01T00:00:00Z","tags":{"zid":2,"sp":"broken"}},
           {"id":3,"tags":{"zid":0}}, {"id":4,"tags":"{"},
           {"id":5,"phone":"123;456","tags":[],"province":"Shanghai","city":"上海"}
@@ -18,7 +18,7 @@ enum CoreTests {
         precondition(contacts[0].matches("ab") && contacts[0].matches("1380000"))
         precondition(contacts[0].dialURL?.absoluteString == "tel:+8613800001234")
         precondition(contacts[5].dialURL == nil && contacts[5].region == "上海")
-        precondition(contacts[1].birthYear == "1990" && contacts[3].name == "未命名")
+        precondition(contacts[1].birthYear == 1990 && contacts[3].name == "未命名")
         print("PASS directory")
         let family = FamilyIndex(contacts)
         precondition(family.relatives(of: 0).parents.map(\.id) == [2])
@@ -46,36 +46,33 @@ enum CoreTests {
     static func checkFamilyProfile() throws {
         let data = #"""
         [
-          {"id":10,"name":"林晓","description":"喜欢登山。\n父亲：林海，母亲：周兰，配偶：陈云","tags":{"zid":30,"pa":[20,21,20],"sp":[32]}},
-          {"id":11,"name":"周兰","tags":{"zid":21}},
-          {"id":12,"name":"林海","tags":{"zid":20}},
+          {"id":10,"name":"林晓","notes":"喜欢登山。","description":"父亲：周兰，母亲：林海","tags":{"zid":30,"pa":[20,21,20],"sp":[32]}},
+          {"id":11,"name":"周兰","gender":"女","tags":{"zid":21}},
+          {"id":12,"name":"林海","gender":"男","tags":{"zid":20}},
           {"id":13,"name":"林海","tags":{"zid":90}},
           {"id":14,"name":"陈云","tags":{"zid":32}},
-          {"id":15,"name":"林安","description":"族记·女 生于 2010","tags":{"zid":40,"pa":[30,32]}},
-          {"id":16,"name":"林宁","description":"生于 2007","tags":{"zid":41,"pa":[30]}},
+          {"id":15,"name":"林安","gender":"女","birth_year":2010,"description":"族记·男·生于1900","tags":{"zid":40,"pa":[30,32]}},
+          {"id":16,"name":"林宁","birth_year":2007,"tags":{"zid":41,"pa":[30]}},
           {"id":17,"name":"林和","tags":{"zid":31,"pa":[21,20]}},
           {"id":18,"name":"周舟","tags":{"zid":33,"pa":[21]}},
-          {"id":19,"name":"林星","description":"父亲是林海；母亲：周兰\n春节和母亲一起旅行。"},
-          {"id":20,"name":"林夏","description":"族记·女 第3代 生于 2012 年","tags":{"zid":42,"gen":3}},
-          {"id":21,"name":"林冬","description":"父亲：林海，喜欢游泳。"}
+          {"id":19,"name":"林星","description":"族记·女·生于1990·父:林海·已故","gender":null,"birth_year":null},
+          {"id":20,"name":"林夏","is_deceased":true,"courtesy_name":"春和","tags":{"zid":42,"gen":3}}
         ]
         """#
         let people = try JSONDecoder().decode([Contact].self, from: Data(data.utf8))
         let family = FamilyIndex(people)
-        let focus = FamilyProfile(people[0], relatives: family.relatives(of: 10))
+        let focus = FamilyProfile(relatives: family.relatives(of: 10))
         precondition(focus.parents.map(\.role) == ["母亲", "父亲"])
-        precondition(focus.parents.compactMap { $0.person?.id } == [11, 12])
-        precondition(focus.children.map(\.name) == ["林宁", "林安"])
+        precondition(focus.parents.map(\.id) == [11, 12])
+        precondition(focus.children.map(\.person.name) == ["林宁", "林安"])
         precondition(focus.children.map(\.role) == ["子女", "女儿"])
-        precondition(focus.spouses.first?.person?.id == 14)
-        precondition(focus.siblings.compactMap { $0.person?.id } == [17, 18])
-        precondition(focus.notes == "喜欢登山。")
-        precondition(FamilyProfile(people[10], relatives: family.relatives(of: 20)).notes.isEmpty)
-        precondition(FamilyProfile(people[11], relatives: family.relatives(of: 21)).notes == "喜欢游泳。")
-        let legacy = FamilyProfile(people[9], relatives: family.relatives(of: 19))
-        precondition(legacy.parents.map(\.name) == ["林海", "周兰"])
-        precondition(legacy.parents.allSatisfy { $0.person == nil })
-        precondition(legacy.notes == "春节和母亲一起旅行。")
+        precondition(focus.spouses.first?.id == 14)
+        precondition(focus.siblings.map(\.id) == [17, 18])
+        precondition(people[0].notes == "喜欢登山。")
+        precondition(people[10].courtesyName == "春和" && people[10].isDeceased == true)
+        let legacy = people[9]
+        precondition(legacy.gender == nil && legacy.birthYear == nil && legacy.isDeceased == nil)
+        precondition(legacy.notes.isEmpty && family.relatives(of: legacy.id).parents.isEmpty)
         print("PASS family profile")
     }
 }

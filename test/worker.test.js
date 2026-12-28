@@ -1,9 +1,11 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { createWorker } from "../src/worker.js";
 
 const db = new PGlite();
+const migration = readFileSync(new URL("../migrations/001_contact_profile.sql", import.meta.url), "utf8");
 const token = "c".repeat(64);
 const env = {
   DATABASE_URL: "memory",
@@ -35,7 +37,14 @@ before(async () => {
       tags jsonb CHECK (tags <> '["invalid"]'::jsonb)
     );
     INSERT INTO people(id, name) VALUES (99, 'other');
+    INSERT INTO people(id, description, notes) VALUES
+      (101, '族记·第2代·女·生于1980·字小青·已故·父:甲·配:乙·普通备注', '旧备注'),
+      (102, '族记·男·母:丙', null),
+      (103, '族记·男·女·生于2000·生于2001', null),
+      (104, '族记·女·生于1990', null);
+    INSERT INTO contacts(id,tags) VALUES (101,'{"zid":1,"gen":2}'), (102,'{"zid":2}'), (103,'{"zid":3}'), (104,'[]');
   `);
+  await db.query(migration);
 });
 after(() => db.close());
 
@@ -52,12 +61,36 @@ async function call(path, method = "GET", data, status = 200) {
   return body;
 }
 
+test("历史资料只迁移一次，保留旧字段，跳过冲突、不明值和非族记联系人", async () => {
+  const { rows } = await db.query(`SELECT gender, birth_year, is_deceased, courtesy_name, notes
+    FROM contacts JOIN people USING(id) ORDER BY id`);
+  const empty = { gender: null, birth_year: null, is_deceased: null, courtesy_name: null, notes: null };
+  assert.deepEqual(rows, [
+    { gender: "女", birth_year: 1980, is_deceased: true, courtesy_name: "小青", notes: "旧备注\n普通备注" },
+    { ...empty, gender: "男" }, empty, empty,
+  ]);
+  await db.query("UPDATE contacts SET gender = NULL, birth_year = 1981 WHERE id = 101");
+  await db.query(migration);
+  const { rows: [saved] } = await db.query("SELECT * FROM contacts JOIN people USING(id) WHERE id = 101");
+  assert.equal(saved.gender, null);
+  assert.equal(saved.birth_year, 1981);
+  assert.equal(saved.notes, "旧备注\n普通备注");
+  assert.match(saved.description, /生于1980/);
+  assert.deepEqual(saved.tags, { zid: 1, gen: 2 });
+  await db.query("DELETE FROM people WHERE id BETWEEN 101 AND 104");
+});
+
 test("无效的请求不访问数据库，空值、损坏的 JSON 有明确错误", async () => {
   await call("contacts", "POST", null, 400);
   await call("contacts", "POST", "{", 400);
   await call("contacts", "POST", [], 400);
   await call("contacts/0", "PATCH", { phone: 123 }, 400);
   await call("contacts/0", "PATCH", { remark: "old" }, 400);
+  for (const fields of [{ gender: 1 }, { gender: "?" }, { birth_year: "1980" }, { birth_year: 9999 },
+                        { birth_year: 2001.2 }, { is_deceased: 1 }, { courtesy_name: {} }]) {
+    await call("contacts", "POST", fields, 400);
+    await call("contacts/0", "PATCH", fields, 400);
+  }
   await call("contacts/9007199254740992", "GET", undefined, 400);
   assert.equal(queries, 0);
 });
@@ -84,6 +117,20 @@ test("编号 0、家谱对象、仅改标签、只改公共字段与跨表写入
   await call(path, "DELETE");
   await call(path, "GET", undefined, 404);
   assert.equal((await db.query("SELECT id FROM people WHERE id = 0")).rows.length, 0);
+});
+
+test("独立字段增改、清空和列表读取均不依赖描述文本", async () => {
+  const fields = { gender: "男", birth_year: 1980, is_deceased: false, courtesy_name: "明", notes: "备注" };
+  const { id } = await call("contacts", "POST", { ...fields, description: "族记·女·生于1900·已故" });
+  const { contacts: [row] } = await call("contacts");
+  assert.deepEqual(row, { ...row, ...fields });
+  const path = "contacts/" + id;
+  const updated = { name: "A", gender: "女", birth_year: null, is_deceased: true, courtesy_name: null };
+  await call(path, "PATCH", updated);
+  await call(path, "PATCH", { gender: null, is_deceased: null });
+  const { contact } = await call(path);
+  assert.deepEqual(contact, { ...row, ...updated, gender: null, is_deceased: null });
+  await call(path, "DELETE");
 });
 
 test("不允许用联系人接口修改或删除其他 people 记录", async () => {

@@ -9,8 +9,8 @@ struct FamilyPortrait: View {
     private var paired: Bool { profile.spouses.count == 1 && !typeSize.isAccessibilitySize }
     private var focus: CGFloat { paired ? 0.25 : 0.5 }
     private var childOrigin: CGFloat {
-        guard paired, let partner = profile.spouses.first?.person?.family?.id,
-              profile.children.allSatisfy({ $0.person?.family?.parents.contains(partner) == true })
+        guard paired, let partner = profile.spouses.first?.person.family?.id,
+              profile.children.allSatisfy({ $0.person.family?.parents.contains(partner) == true })
         else { return focus }
         return 0.5
     }
@@ -59,8 +59,8 @@ struct FamilyPortrait: View {
                 .font(.title2.bold())
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
-            let details = [person.family?.generation.map { "第 \($0) 代" },
-                           person.birthYear.map { "\($0) 年生" }].compactMap { $0 }
+            let details = [person.gender?.rawValue, person.family?.generation.map { "第 \($0) 代" },
+                           person.birthYear.map { "\($0) 年生" }, person.isDeceased == true ? "已故" : nil].compactMap { $0 }
             if !details.isEmpty {
                 Text(details.joined(separator: " · "))
                     .font(.caption.weight(.medium))
@@ -134,37 +134,23 @@ private struct RelativeButton: View {
     var size: CGFloat = 46
 
     var body: some View {
-        if let contact = member.person {
-            Button {
-                model.path.append(contact.id)
-            } label: {
-                label
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(member.role)，\(member.name)")
-            .accessibilityHint("查看联系人详情")
-        } else {
-            label.accessibilityElement(children: .combine)
+        Button {
+            model.path.append(member.id)
+        } label: {
+            label
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(member.role)，\(member.person.name)")
+        .accessibilityHint("查看联系人详情")
     }
 
     private var label: some View {
         VStack(spacing: 5) {
-            if let contact = member.person {
-                Avatar(person: contact, size: size)
-            } else {
-                Image(systemName: "person.fill")
-                    .foregroundStyle(.secondary)
-                    .frame(width: size, height: size)
-                    .background(.quaternary, in: Circle())
-                    .accessibilityHidden(true)
-            }
+            Avatar(person: member.person, size: size)
             HStack(spacing: 3) {
-                Text(member.name).font(.subheadline.weight(.semibold))
+                Text(member.person.name).font(.subheadline.weight(.semibold))
                     .lineLimit(2).multilineTextAlignment(.center)
-                if member.person != nil {
-                    Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
-                }
+                Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.tertiary)
             }
             Text(member.role).font(.caption).foregroundStyle(.secondary)
         }

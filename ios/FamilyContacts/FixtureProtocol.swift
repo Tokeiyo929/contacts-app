@@ -13,11 +13,11 @@ final class FixtureProtocol: URLProtocol {
 
     private static let directory = #"""
     {"contacts":[
-      {"id":0,"name":"林知远","phone":"(010) 5555-0100","province":"Fujian","city":"Fuzhou","description":"族记·男 第1代 生于 1954 年\n喜欢摄影和园艺。\n每年春节都会整理全家福，给大家寄一份相册。","added_at":"2020-06-01T11:00:00.000Z","tags":{"zid":20,"gen":1,"sp":[21]}},
-      {"id":1,"name":"周兰","phone":"010 5555 0101","description":"族记·女 第1代 生于 1956","added_at":"2020-06-02T00:00:00Z","tags":{"zid":21,"gen":1}},
-      {"id":2,"name":"林晓","phone":"010 5555 0112","description":"爱好登山和摄影。\n族记·女 第2代 生于 1980 年\n父亲：林知远，母亲：周兰，配偶：陈云，子女：林安","tags":{"zid":22,"gen":2,"pa":[20,21],"sp":[23]}},
-      {"id":3,"name":"陈云","phone":"+1 (202) 555-0142","description":"族记·男 第2代","tags":{"zid":23}},
-      {"id":4,"name":"林安","city":"Shanghai","province":"Shanghai","description":"族记·女 第3代 生于 2010 年","tags":{"zid":24,"gen":3,"pa":[22,23]}},
+      {"id":0,"name":"林知远","phone":"(010) 5555-0100","province":"Fujian","city":"Fuzhou","gender":"男","birth_year":1954,"courtesy_name":"明远","is_deceased":true,"notes":"喜欢摄影和园艺。\n每年春节都会整理全家福，给大家寄一份相册。","added_at":"2020-06-01T11:00:00.000Z","tags":{"zid":20,"gen":1,"sp":[21]}},
+      {"id":1,"name":"周兰","phone":"010 5555 0101","gender":"女","birth_year":1956,"added_at":"2020-06-02T00:00:00Z","tags":{"zid":21,"gen":1}},
+      {"id":2,"name":"林晓","phone":"010 5555 0112","gender":"女","birth_year":1980,"notes":"爱好登山和摄影。","tags":{"zid":22,"gen":2,"pa":[20,21],"sp":[23]}},
+      {"id":3,"name":"陈云","phone":"+1 (202) 555-0142","gender":"男","birth_year":null,"tags":{"zid":23}},
+      {"id":4,"name":"林安","city":"Shanghai","province":"Shanghai","gender":"女","birth_year":2010,"tags":{"zid":24,"gen":3,"pa":[22,23]}},
       {"id":5,"name":"林远帆（海外工作，周末联系）","phone":"+1 202 555 0105","avatar_url":"https://fixture.invalid/missing","tags":{"zid":25,"pa":[20,21]}},
       {"id":6,"name":"","tags":[]}
     ]}
