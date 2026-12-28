@@ -55,7 +55,9 @@ enum CoreTests {
           {"id":16,"name":"林宁","description":"生于 2007","tags":{"zid":41,"pa":[30]}},
           {"id":17,"name":"林和","tags":{"zid":31,"pa":[21,20]}},
           {"id":18,"name":"周舟","tags":{"zid":33,"pa":[21]}},
-          {"id":19,"name":"林星","description":"父亲是林海；母亲：周兰\n春节和母亲一起旅行。"}
+          {"id":19,"name":"林星","description":"父亲是林海；母亲：周兰\n春节和母亲一起旅行。"},
+          {"id":20,"name":"林夏","description":"族记·女 第3代 生于 2012 年","tags":{"zid":42,"gen":3}},
+          {"id":21,"name":"林冬","description":"父亲：林海，喜欢游泳。"}
         ]
         """#
         let people = try JSONDecoder().decode([Contact].self, from: Data(data.utf8))
@@ -67,7 +69,9 @@ enum CoreTests {
         precondition(focus.children.map(\.role) == ["子女", "女儿"])
         precondition(focus.spouses.first?.person?.id == 14)
         precondition(focus.siblings.compactMap { $0.person?.id } == [17, 18])
-        precondition(focus.notes == "喜欢登山。" && focus.original == people[0].description)
+        precondition(focus.notes == "喜欢登山。")
+        precondition(FamilyProfile(people[10], relatives: family.relatives(of: 20)).notes.isEmpty)
+        precondition(FamilyProfile(people[11], relatives: family.relatives(of: 21)).notes == "喜欢游泳。")
         let legacy = FamilyProfile(people[9], relatives: family.relatives(of: 19))
         precondition(legacy.parents.map(\.name) == ["林海", "周兰"])
         precondition(legacy.parents.allSatisfy { $0.person == nil })

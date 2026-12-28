@@ -48,11 +48,6 @@ struct ContactDetail: View {
                         LabeledContent("添加日期") { Text(date, format: .dateTime.year().month().day()) }
                     }
                     if !profile.notes.isEmpty { Text(profile.notes).textSelection(.enabled) }
-                    if let original = profile.original {
-                        DisclosureGroup("原始资料") {
-                            Text(original).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                        }
-                    }
                 }
             } else if model.error == nil {
                 ContentUnavailableView("未找到联系人", systemImage: "person.crop.circle.badge.questionmark")

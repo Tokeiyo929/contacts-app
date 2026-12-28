@@ -50,7 +50,6 @@ struct FamilyProfile {
     let children: [Member]
     let siblings: [Member]
     let notes: String
-    let original: String?
 
     init(_ person: Contact, relatives: FamilyIndex.Relatives) {
         var legacy: [Member] = []
@@ -58,7 +57,7 @@ struct FamilyProfile {
         let field = #/(?:^|[\s,，;；。|·])(?:生)?(父亲|母亲|父|母|配偶|丈夫|妻子|子女|儿子|女儿|兄弟姐妹)\s*[:：是]\s*([^\s,，;；。|·]+)/#
         let hasLinks = !relatives.parents.isEmpty || !relatives.spouses.isEmpty ||
             !relatives.children.isEmpty || !relatives.siblings.isEmpty
-        var folded = false
+        let separators = CharacterSet.whitespaces.union(CharacterSet(charactersIn: ",，;；|·"))
         for line in person.description.split(whereSeparator: \.isNewline) {
             let matches = line.matches(of: field)
             for match in matches {
@@ -70,14 +69,21 @@ struct FamilyProfile {
                     if !legacy.contains(where: { $0.id == member.id }) { legacy.append(member) }
                 }
             }
-            if !matches.isEmpty || (hasLinks && line.contains(#/(?:^|[\s·|])(?:父亲|母亲|配偶|子女|兄弟姐妹)\s+|第\s*\d+\s*代/#)) {
-                folded = true
-            } else {
-                text.append(String(line))
+            // 同一行可能还写有普通备注，只移除已在详情中展示的字段。
+            var note = String(line).replacing(field, with: "")
+            if hasLinks || person.family != nil {
+                note = note.replacing(#/(?:^|[\s·|])(?:父亲|母亲|配偶|子女|兄弟姐妹)\s+[^\s,，;；。|·]+/#, with: "")
+                    .replacing(#/^(?:族记\s*)?·\s*[男女](?=$|[\s·，,；;|])/#, with: "")
+                    .replacing(#/^[\s·|]*第\s*\d+\s*代(?=$|[\s·，,；;。|])/#, with: "")
             }
+            note = note.replacing(#/^[\s·|]*生于\s*\d{4}\s*年?(?=$|[\s，,；;。|·])/#, with: "")
+            if note != String(line) {
+                note = note.trimmingCharacters(in: separators)
+                if note.hasPrefix("。") { note.removeFirst() }
+            }
+            if !note.isEmpty { text.append(note) }
         }
         notes = text.joined(separator: "\n")
-        original = folded ? person.description : nil
 
         func group(_ contacts: [Contact], roles: [String], male: String, female: String) -> [Member] {
             let entries = legacy.filter { roles.contains($0.role) }
