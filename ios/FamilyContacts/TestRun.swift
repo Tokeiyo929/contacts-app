@@ -11,10 +11,10 @@ extension View {
 }
 
 #if DEBUG
-private final class MemoryPin: PinStore {
+private final class MemorySession: SessionStore {
     var value: String?
     func read() -> String? { value }
-    func save(_ pin: String) -> Bool { value = pin; return true }
+    func save(_ token: String) -> Bool { value = token; return true }
     func clear() -> Bool { value = nil; return true }
 }
 
@@ -24,12 +24,13 @@ enum TestRun {
     static let active = smoke || CommandLine.arguments.contains("-autoTest")
     static var screen = ""
     private static var started = false
+    private static let phone = "13000000000"
     private static let folder = FileManager.default.temporaryDirectory.appending(path: "checks")
 
     static func model() -> DirectoryModel {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FixtureProtocol.self]
-        return DirectoryModel(api: ContactsAPI(configuration: config), credentials: MemoryPin())
+        return DirectoryModel(api: ContactsAPI(configuration: config), credentials: MemorySession())
     }
 
     static func start(_ directory: DirectoryModel) async {
@@ -69,7 +70,9 @@ enum TestRun {
 
     private static func tour(_ directory: DirectoryModel) async throws {
         try await capture("login", page: "login")
-        await directory.login("fixture")
+        let sent = await directory.sendCode(to: phone)
+        try check(sent)
+        await directory.login(phone: phone, code: "012345")
         try await wait("contacts") { directory.contacts.count == 7 && !directory.loading }
         try await capture("directory", page: "directory")
         directory.search = "林"
@@ -90,13 +93,30 @@ enum TestRun {
     }
 
     private static func regression() async throws {
-        let store = MemoryPin()
+        try check(SMSLogin.number("+86 130-0000-0000") == "+86" + phone)
+        try check(SMSLogin.number("8613000000000") == "+86" + phone)
+        try check(SMSLogin.number("12345678901") == nil && SMSLogin.number("+1" + phone) == nil)
+        try check(!SMSLogin.validCode("12345") && !SMSLogin.validToken("obsolete"))
+        let limited = model()
+        FixtureProtocol.nextStatus(429)
+        let throttled = await limited.sendCode(to: phone)
+        try check(!throttled && limited.error != nil && limited.resendAt.timeIntervalSinceNow > 60)
+
+        let store = MemorySession()
         let directory = DirectoryModel(api: model().api, credentials: store)
         FixtureProtocol.nextStatus(401)
-        await directory.login("wrong")
+        let rejected = await directory.sendCode(to: phone)
+        try check(!rejected && !directory.signedIn && directory.error != nil)
+        let sent = await directory.sendCode(to: phone)
+        try check(sent && directory.resendAt > Date.now && store.read() == nil)
+        let repeated = await directory.sendCode(to: phone)
+        try check(!repeated)
+        FixtureProtocol.nextStatus(401)
+        await directory.login(phone: phone, code: "111111")
         try check(!directory.signedIn && directory.error != nil && store.read() == nil)
-        await directory.login("fixture")
-        try check(directory.signedIn && store.read() == "fixture")
+        await directory.login(phone: phone, code: "012345")
+        try check(directory.signedIn && store.read() == FixtureProtocol.token)
+        try check(DirectoryModel(api: directory.api, credentials: store).signedIn)
         async let first: Void = directory.refresh(force: true)
         async let second: Void = directory.refresh(force: true)
         _ = await (first, second)
@@ -112,12 +132,12 @@ enum TestRun {
         FixtureProtocol.nextStatus(401)
         await directory.refresh(force: true)
         try check(!directory.signedIn && store.read() == nil && directory.contacts.isEmpty && directory.search.isEmpty)
-        await directory.login("fixture")
+        await directory.login(phone: phone, code: "012345")
         let refresh = Task { await directory.refresh() }
         try await wait("refresh") { directory.loading }
-        directory.lock()
+        await directory.logout()
         await refresh.value
-        try check(!directory.signedIn && directory.contacts.isEmpty && store.read() == nil)
+        try check(!directory.signedIn && directory.contacts.isEmpty && store.read() == nil && FixtureProtocol.didLogout)
     }
 }
 #endif

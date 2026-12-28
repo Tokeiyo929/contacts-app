@@ -5,6 +5,9 @@ final class FixtureProtocol: URLProtocol {
     private static let lock = NSLock()
     private static var status = 200
     private static var count = 0
+    static let token = String(repeating: "a", count: 64)
+    private static var loggedOut = false
+    static var didLogout: Bool { lock.withLock { loggedOut } }
     static var listCount: Int { lock.withLock { count } }
     static func nextStatus(_ code: Int) { lock.withLock { status = code } }
 
@@ -26,22 +29,32 @@ final class FixtureProtocol: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url, url.host == "contacts.tuqingyu.xyz",
-              url.path == "/api/login" || url.path == "/api/contacts" else {
+              ["/auth/send", "/auth/verify", "/auth/logout", "/api/contacts"].contains(url.path) else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
         let list = url.path == "/api/contacts"
+        let logout = url.path == "/auth/logout"
+        let auth = request.value(forHTTPHeaderField: "Authorization")
+        let valid = request.httpMethod == (list ? "GET" : "POST") &&
+            (list || logout ? auth == "Bearer " + Self.token :
+                auth == nil && request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         let status = Self.lock.withLock {
             if list { Self.count += 1 }
+            if logout && valid { Self.loggedOut = true }
             defer { Self.status = 200 }
-            return Self.status
+            return valid ? Self.status : 400
         }
         if list { Thread.sleep(forTimeInterval: 0.25) }
-        let valid = list ? request.httpMethod == "GET" && request.value(forHTTPHeaderField: "X-Pin") == "fixture"
-                         : request.httpMethod == "POST"
-        let response = HTTPURLResponse(url: url, statusCode: valid ? status : 400, httpVersion: nil, headerFields: nil)!
+        let body: String
+        if status == 429 { body = #"{"ok":false,"retryAfter":120}"# }
+        else if status != 200 { body = #"{"ok":false}"# }
+        else if list { body = Self.directory }
+        else if url.path == "/auth/verify" { body = #"{"ok":true,"token":"\#(Self.token)"}"# }
+        else { body = #"{"ok":true}"# }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data((list ? Self.directory : #"{"ok":true}"#).utf8))
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 }

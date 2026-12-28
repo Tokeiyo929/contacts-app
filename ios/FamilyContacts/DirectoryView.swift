@@ -44,7 +44,9 @@ struct DirectoryView: View {
         .searchable(text: $model.search, placement: .navigationBarDrawer(displayMode: .always), prompt: "姓名或手机号")
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button("锁定并清除本机密码", systemImage: "lock") { model.lock() }
+                Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right") {
+                    Task { await model.logout() }
+                }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button { model.path.append(.tree) } label: {

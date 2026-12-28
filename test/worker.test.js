@@ -4,7 +4,17 @@ import { PGlite } from "@electric-sql/pglite";
 import { createWorker } from "../src/worker.js";
 
 const db = new PGlite();
-const env = { DATABASE_URL: "memory", CONTACTS_PIN: "test" };
+const token = "c".repeat(64);
+const env = {
+  DATABASE_URL: "memory",
+  OWNER_LOGIN: {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (_, init) => init.headers.Authorization === "Bearer " + token
+        ? Response.json({ ok: true }) : Response.json({ ok: false }, { status: 401 }),
+    }),
+  },
+};
 let queries = 0;
 const worker = createWorker(() => ({
   async query(text, params) {
@@ -29,10 +39,10 @@ before(async () => {
 });
 after(() => db.close());
 
-async function call(path, method = "GET", data, pin = "test", status = 200) {
+async function call(path, method = "GET", data, status = 200) {
   const request = new Request("https://local/api/" + path, {
     method,
-    headers: pin ? { "X-Pin": pin } : {},
+    headers: { Authorization: "Bearer " + token },
     body: typeof data === "string" ? data : JSON.stringify(data),
   });
   const response = await worker.fetch(request, env);
@@ -42,17 +52,13 @@ async function call(path, method = "GET", data, pin = "test", status = 200) {
   return body;
 }
 
-test("登录与鉴权不访问数据库，空值、损坏的 JSON 有明确错误", async () => {
-  await call("login", "POST", null, null, 400);
-  await call("login", "POST", "{", null, 400);
-  await call("login", "POST", { pin: "wrong" }, null, 401);
-  assert.deepEqual(await call("login", "POST", { pin: "test" }, null), { ok: true });
-  await call("contacts", "GET", undefined, null, 401);
-  await call("contacts/0", "DELETE", undefined, "wrong", 401);
-  await call("contacts", "POST", [], "test", 400);
-  await call("contacts/0", "PATCH", { phone: 123 }, "test", 400);
-  await call("contacts/0", "PATCH", { remark: "old" }, "test", 400);
-  await call("contacts/9007199254740992", "GET", undefined, "test", 400);
+test("无效的请求不访问数据库，空值、损坏的 JSON 有明确错误", async () => {
+  await call("contacts", "POST", null, 400);
+  await call("contacts", "POST", "{", 400);
+  await call("contacts", "POST", [], 400);
+  await call("contacts/0", "PATCH", { phone: 123 }, 400);
+  await call("contacts/0", "PATCH", { remark: "old" }, 400);
+  await call("contacts/9007199254740992", "GET", undefined, 400);
   assert.equal(queries, 0);
 });
 
@@ -76,20 +82,20 @@ test("编号 0、家谱对象、仅改标签、只改公共字段与跨表写入
   assert.equal(queries - count, 1);
   assert.deepEqual((await call(path)).contact, { ...contact, phone: "123", notes: "O'Connor", tags });
   await call(path, "DELETE");
-  await call(path, "GET", undefined, "test", 404);
+  await call(path, "GET", undefined, 404);
   assert.equal((await db.query("SELECT id FROM people WHERE id = 0")).rows.length, 0);
 });
 
 test("不允许用联系人接口修改或删除其他 people 记录", async () => {
   for (const data of [{ name: "edited" }, { tags: [] }, { tags: [], phone: "1" }]) {
-    await call("contacts/99", "PATCH", data, "test", 404);
+    await call("contacts/99", "PATCH", data, 404);
   }
-  await call("contacts/99", "DELETE", undefined, "test", 404);
+  await call("contacts/99", "DELETE", undefined, 404);
   assert.deepEqual((await db.query("SELECT name FROM people WHERE id = 99")).rows, [{ name: "other" }]);
 });
 
 test("第二张表写入失败会回滚，内部错误不返回客户端", async () => {
-  const body = await call("contacts", "POST", { name: "orphan", tags: ["invalid"] }, "test", 500);
+  const body = await call("contacts", "POST", { name: "orphan", tags: ["invalid"] }, 500);
   assert.doesNotMatch(body.error, /constraint|contacts|tags/);
   assert.equal((await db.query("SELECT id FROM people WHERE name = 'orphan'")).rows.length, 0);
 });

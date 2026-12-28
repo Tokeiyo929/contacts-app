@@ -5,6 +5,32 @@ const json = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 const error = (message, status) => json({ error: message }, status);
 
+// 使用知序的机主短信配置，独立保存家庭联系人的验证码状态、限额和会话。
+const loginInstance = "contacts-app:owner:v1";
+
+async function authenticate(request, env, path) {
+  const sms = path === "/auth/send" || path === "/auth/verify";
+  const logout = path === "/auth/logout";
+  const authorization = request.headers.get("Authorization");
+  if (!sms && !/^Bearer [0-9a-f]{64}$/.test(authorization ?? "")) return error("未登录", 401);
+
+  const unavailable = () => error("登录服务暂不可用，请稍后重试", 503);
+  try {
+    const owner = env.OWNER_LOGIN.get(env.OWNER_LOGIN.idFromName(loginInstance));
+    if (sms) return await owner.fetch(request);
+
+    // 校验会话时只转发令牌，联系人资料留在当前 Worker。
+    const result = await owner.fetch(logout ? "https://owner/auth/logout" : "https://owner/session", {
+      method: logout ? "POST" : "GET", headers: { Authorization: authorization },
+    });
+    if (result.status === 401) return error("登录已失效，请重新登录", 401);
+    if (result.status !== 200 || (await result.json())?.ok !== true) return unavailable();
+    return logout ? json({ ok: true }) : null;
+  } catch {
+    return unavailable();
+  }
+}
+
 async function readObject(request) {
   const body = await request.json().catch(() => null);
   return body && typeof body === "object" && !Array.isArray(body) ? body : null;
@@ -27,18 +53,12 @@ export function createWorker(connect = neon) {
       const { pathname } = new URL(request.url);
       const { method } = request;
       if (pathname === "/" || pathname === "/index.html") return new Response("contacts-app API");
-      if (!pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
-      if (!env.DATABASE_URL || !env.CONTACTS_PIN) return error("服务未配置", 500);
-
-      if (pathname === "/api/login" && method === "POST") {
-        const body = await readObject(request);
-        if (!body || typeof body.pin !== "string") return error("请输入访问密码", 400);
-        return body.pin === env.CONTACTS_PIN ? json({ ok: true }) : error("密码错误", 401);
-      }
-      if (request.headers.get("X-Pin") !== env.CONTACTS_PIN) return error("未登录", 401);
-
       const route = pathname.match(/^\/api\/contacts(?:\/(\d+))?$/);
-      if (!route) return error("接口不存在", 404);
+      const auth = method === "POST" && ["/auth/send", "/auth/verify", "/auth/logout"].includes(pathname);
+      if (!route && !auth) return error("接口不存在", 404);
+      const response = await authenticate(request, env, pathname);
+      if (response) return response;
+      if (!env.DATABASE_URL) return error("服务未配置", 500);
       const collection = route[1] === undefined;
       const id = Number(route[1]);
       if (!collection && !Number.isSafeInteger(id)) return error("联系人编号无效", 400);

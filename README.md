@@ -6,7 +6,8 @@
 
 从 [最新 Release](https://github.com/Tokeiyo929/contacts-app/releases/latest) 下载 `contacts-unsigned.ipa`，用 Sideloadly 等工具签名安装。也可以用 Xcode 16 或更高版本打开 [FamilyContacts.xcodeproj](ios/FamilyContacts.xcodeproj)，选择 FamilyContacts 和 iPhone 模拟器运行。真机调试时在 Signing & Capabilities 选择自己的开发团队。
 
-- 首次登录使用已有访问密码，保存在本机钥匙串中。列表左上角的锁定按钮会清除密码和内存缓存。服务返回 401 时自动回到登录页。
+- 首次使用或从密码版升级时，用知序（ai-girlfriend）已配置的机主手机号登录。输入中国大陆手机号，获取 6 位短信验证码，5 分钟内完成验证。每次发送至少间隔 60 秒，24 小时内最多 5 次。
+- 钥匙串只保存本机的会话令牌。会话有效期为 180 天，重新登录会替换上一次的家庭联系人会话，不影响知序或朋友。点列表左上角的退出按钮会立即清除本机会话和内存缓存，并尝试撤销服务端会话。离线退出时旧令牌在下次登录或到期后失效。联系人接口返回 401 时自动回到登录页。
 - 按姓名或手机号搜索，忽略大小写、空格、括号与连字符。列表按添加时间升序排列，缺少时间的排在末尾，同一时间按姓名排序。点按联系人可查看资料、复制号码和拨号。
 - 列表、详情和家谱共享一分钟的内存缓存。下拉立即刷新。刷新失败时可继续查看已有资料或点「重试」。
 - 在家谱中拖动、双指缩放或使用缩放按钮，点「全览」恢复全图。缩得很小时点按成员会先放大，再点按可查看详情。
@@ -15,18 +16,18 @@
 
 推送到 main 的 iOS、tests 或构建工作流改动会触发 [iOS IPA](.github/workflows/build-ios.yml)，也可在 Actions 手动运行。CI 用 swiftc 测试搜索、日期和家谱布局，构建设备 Release 和模拟器 Debug，再执行应用内回归和截图巡访。全部通过后，main 发布对应提交的 `ipa-编号` Release，历史版本保留。其他分支手动运行仅生成构建产物。
 
-Debug 支持启动参数 `-autoTest` 和 `-autoSmoke`。测试通过 URLProtocol 和内存密码存储隔离网络及钥匙串。安装 Debug 包后在 macOS 运行以下命令，截图巡访需要脚本与应用握手。
+Debug 支持启动参数 `-autoTest` 和 `-autoSmoke`。测试通过 URLProtocol 和内存会话存储隔离网络及钥匙串。安装 Debug 包后在 macOS 运行以下命令，截图巡访需要脚本与应用握手。
 
 ```bash
 bash tests/simulator.sh booted autoTest
 bash tests/simulator.sh booted autoSmoke
 ```
 
-在 Actions 的 smoke-screenshots 产物中查看截图与日志。真机回归时检查密码保存和锁定、断网刷新、拨号、剪贴板以及家谱的缩放和拖动。
+在 Actions 的 smoke-screenshots 产物中查看截图与日志。真机回归时检查验证码自动填充、重发倒计时、会话恢复和退出、断网刷新、拨号、剪贴板以及家谱的缩放和拖动。
 
 ## Worker 开发
 
-建议使用 Node.js 24。以下命令使用 PGlite 在内存中验证 SQL，覆盖首个编号 0、跨表回滚和非联系人记录保护。无需连接生产数据库。
+建议使用 Node.js 24。测试模拟短信认证绑定，使用 PGlite 在内存中验证 SQL，覆盖会话校验、旧密码拒绝、首个编号 0、跨表回滚和非联系人记录保护。不会发送短信或连接生产数据库。
 
 ```bash
 npm ci
@@ -34,17 +35,23 @@ npm test
 npx wrangler deploy --dry-run
 ```
 
-运行 `npm run dev` 前在已忽略的 `.dev.vars` 中配置测试库的 `DATABASE_URL` 和 `CONTACTS_PIN`。用 [ContactsAPI.swift](ios/FamilyContacts/ContactsAPI.swift) 中的 base 指定客户端地址。部署 Worker 时使用 `npx wrangler secret put DATABASE_URL` 和 `npx wrangler secret put CONTACTS_PIN` 设置密钥，再运行 `npm run deploy`。请勿提交密码、数据库连接串、个人备份或签名文件。
+运行 `npm run dev` 前在已忽略的 `.dev.vars` 中配置测试库的 `DATABASE_URL`。本地联调还需在本机运行提供 `OwnerLogin` 的 `aigf-bridge` Worker。用 [ContactsAPI.swift](ios/FamilyContacts/ContactsAPI.swift) 中的 base 指定客户端地址。
+
+部署前确认同一 Cloudflare 账号下的 `aigf-bridge` 已启用机主短信认证并导出 `OwnerLogin`。跨 Worker 绑定 `OWNER_LOGIN` 使用独立实例 `contacts-app:owner:v1` 保存限额、验证码状态和会话摘要。变更机主时同步更换实例名，使旧会话失效。绑定不可用时受保护的请求会失败。机主号码与短信密钥由知序管理，请勿写入本项目或 IPA。
+
+首次部署使用 `npx wrangler secret put DATABASE_URL` 设置数据库连接串。用 `npm run deploy` 发布 Worker，配套更新 iOS 客户端。旧客户端无法再用访问密码登录，旧密钥 `CONTACTS_PIN` 不再使用。发布 IPA 不会自动部署 Worker。
 
 ## 数据与 API
 
 - `people` 保存 `id, name, phone, province, city, description, avatar_url, notes, added_at`。新增使用现有的 `contacts_seq` 序列。
 - `contacts.id` 关联 `people.id`，`contacts.tags` 为 JSONB。家谱使用对象形式，例如 `{"zid":10,"gen":2,"pa":[3],"sp":[11]}`。其中 `zid` 是族记编号，`pa` 和 `sp` 分别是父母和配偶的族记编号。打开详情使用联系人编号。
-- 登录以外的接口需要请求头 `X-Pin`。写入时 `tags` 是完整替换，旧式标签数组不包含家谱关系。更新家谱成员时要保留关系字段。
+- 联系人接口和退出登录需要请求头 `Authorization: Bearer <token>`。写入时 `tags` 是完整替换，旧式标签数组不包含家谱关系。更新家谱成员时要保留关系字段。
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| POST | `/api/login` | 校验 `{"pin":"…"}` |
+| POST | `/auth/send` | 用 JSON 提交 `{"phone":"+86…"}`，限流时返回 429 和 `retryAfter` 秒数 |
+| POST | `/auth/verify` | 提交 `phone` 和 6 位字符串 `code`，成功返回 `{ ok, token }` |
+| POST | `/auth/logout` | 撤销当前会话 |
 | GET | `/api/contacts` | 返回 `{ contacts }` |
 | GET | `/api/contacts/:id` | 返回 `{ contact }` |
 | POST | `/api/contacts` | 新增，支持 name、phone、description、tags |
