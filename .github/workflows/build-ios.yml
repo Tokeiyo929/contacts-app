@@ -61,7 +61,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ios/build \
             2>&1 | tee simulator.log | tail -50
       - name: Boot simulator and install app
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: |
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" ios/build/Build/Products/Debug-iphonesimulator/FamilyContacts.app
