@@ -10,12 +10,11 @@
 - 钥匙串只保存本机的会话令牌。会话有效期为 180 天，重新登录会替换上一次的家庭联系人会话，不影响知序或朋友。点列表左上角的退出按钮会立即清除本机会话和内存缓存，并尝试撤销服务端会话。离线退出时旧令牌在下次登录或到期后失效。联系人接口返回 401 时自动回到登录页。
 - 按姓名或手机号搜索，忽略大小写、空格、括号与连字符。列表按添加时间升序排列，缺少时间的排在末尾，同一时间按姓名排序。点按联系人可查看资料、复制号码和拨号。
 - 详情页以当前联系人为中心，上方显示父母，下方显示子女，另列配偶和兄弟姐妹。点按带箭头的亲属可查看对方资料。只有文字记录时不按姓名猜测身份，原文可在「原始资料」中展开。布局参考了 [Gramps Web 的上下代视图](https://github.com/gramps-project/gramps-web/blob/main/src/charts/TreeChart.js) 和 [webtrees 的家庭分组](https://github.com/fisharebest/webtrees/tree/main/resources/views/modules/relatives)。
-- 列表、详情和家谱共享一分钟的内存缓存。下拉立即刷新。刷新失败时可继续查看已有资料或点「重试」。
-- 在家谱中拖动、双指缩放或使用缩放按钮，点「全览」恢复全图。缩得很小时点按成员会先放大，再点按可查看详情。
+- 列表和详情共享一分钟的内存缓存。下拉立即刷新。刷新失败时可继续查看已有资料或点「重试」。
 
 ## 测试和发布
 
-推送到 main 的 iOS、tests 或构建工作流改动会触发 [iOS IPA](.github/workflows/build-ios.yml)，也可在 Actions 手动运行。CI 用 swiftc 测试搜索、日期和家谱布局，构建设备 Release 和模拟器 Debug，再执行应用内回归和截图巡访。全部通过后，main 发布对应提交的 `ipa-编号` Release，历史版本保留。其他分支手动运行仅生成构建产物。
+推送到 main 的 iOS、tests 或构建工作流改动会触发 [iOS IPA](.github/workflows/build-ios.yml)，也可在 Actions 手动运行。CI 用 swiftc 测试搜索、日期和亲属关系，构建设备 Release 和模拟器 Debug，再执行应用内回归和截图巡访。全部通过后，main 发布对应提交的 `ipa-编号` Release，历史版本保留。其他分支手动运行仅生成构建产物。
 
 Debug 支持启动参数 `-autoTest` 和 `-autoSmoke`。测试通过 URLProtocol 和内存会话存储隔离网络及钥匙串。安装 Debug 包后在 macOS 运行以下命令，截图巡访需要脚本与应用握手。
 
@@ -24,7 +23,7 @@ bash tests/simulator.sh booted autoTest
 bash tests/simulator.sh booted autoSmoke
 ```
 
-在 Actions 的 smoke-screenshots 产物中查看截图与日志。真机回归时检查验证码自动填充、重发倒计时、会话恢复和退出、断网刷新、拨号、剪贴板以及家谱的缩放和拖动。
+在 Actions 的 smoke-screenshots 产物中查看截图与日志。真机回归时检查验证码自动填充、重发倒计时、会话恢复和退出、断网刷新、拨号、剪贴板以及亲属详情的连续跳转和返回。
 
 ## Worker 开发
 
@@ -45,8 +44,8 @@ npx wrangler deploy --dry-run
 ## 数据与 API
 
 - `people` 保存 `id, name, phone, province, city, description, avatar_url, notes, added_at`。新增使用现有的 `contacts_seq` 序列。
-- `contacts.id` 关联 `people.id`，`contacts.tags` 为 JSONB。家谱使用对象形式，例如 `{"zid":10,"gen":2,"pa":[3],"sp":[11]}`。其中 `zid` 是族记编号，`pa` 和 `sp` 分别是父母和配偶的族记编号。打开详情使用联系人编号。
-- 联系人接口和退出登录需要请求头 `Authorization: Bearer <token>`。写入时 `tags` 是完整替换，旧式标签数组不包含家谱关系。更新家谱成员时要保留关系字段。
+- `contacts.id` 关联 `people.id`，`contacts.tags` 为 JSONB。亲属关系使用对象形式，例如 `{"zid":10,"gen":2,"pa":[3],"sp":[11]}`。其中 `zid` 是族记编号，`pa` 和 `sp` 分别是父母和配偶的族记编号。打开详情使用联系人编号。
+- 联系人接口和退出登录需要请求头 `Authorization: Bearer <token>`。写入时 `tags` 是完整替换，旧式标签数组不包含亲属关系。更新联系人时要保留关系字段。
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |

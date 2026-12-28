@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 
 @main
@@ -21,32 +20,27 @@ enum CoreTests {
         precondition(contacts[5].dialURL == nil && contacts[5].region == "上海")
         precondition(contacts[1].birthYear == "1990" && contacts[3].name == "未命名")
         print("PASS directory")
-        let tree = FamilyTree(contacts)
-        precondition(tree.people.map(\.id) == [0,1,2])
-        precondition(tree.parents == [.init(from: 2, to: 0)] && tree.spouses.count == 1)
-        precondition(tree.frames[0].midY == tree.frames[1].midY && tree.frames[2].midY < tree.frames[0].midY)
-        precondition(tree.relatives(of: 0).parents.map(\.id) == [2])
-        precondition(tree.relatives(of: 1).spouses.map(\.id) == [0])
-        precondition(tree.relatives(of: 3).parents.isEmpty)
-        precondition(tree.relatives(of: 5).children.isEmpty)
+        let family = FamilyIndex(contacts)
+        precondition(family.relatives(of: 0).parents.map(\.id) == [2])
+        precondition(family.relatives(of: 2).children.map(\.id) == [0])
+        precondition(family.relatives(of: 0).spouses.map(\.id) == [1])
+        precondition(family.relatives(of: 1).spouses.map(\.id) == [0])
+        precondition(family.relatives(of: 3).parents.isEmpty)
+        precondition(family.relatives(of: 5).children.isEmpty)
         try checkFamilyProfile()
-        precondition(FamilyTree([]).size == .zero)
-        func graph(_ parents: [[Int]]) throws -> FamilyTree {
+        func index(_ parents: [[Int]]) throws -> FamilyIndex {
             let rows: [[String: Any]] = parents.enumerated().map { i, ids in
                 ["id": i, "tags": ["zid": i, "pa": ids] as [String: Any]]
             }
             let data = try JSONSerialization.data(withJSONObject: rows)
-            return FamilyTree(try JSONDecoder().decode([Contact].self, from: data))
+            return FamilyIndex(try JSONDecoder().decode([Contact].self, from: data))
         }
-        let cycle = try graph([[], [0], [1], [4], [3], []])
-        precondition(cycle.frames.count == 6 && cycle.levels >= 3)
-        let large = try graph((0..<511).map { $0 == 0 ? [] : [($0-1)/2] })
-        precondition(large.levels == 9 && large.frames.count == 511)
-        for (i, rect) in large.frames.enumerated() {
-            precondition(CGRect(origin: .zero, size: large.size).contains(rect))
-            precondition(!large.frames.prefix(i).contains(where: { $0.intersects(rect) }))
-        }
-        print("PASS family tree")
+        let cycle = try index([[], [0], [1], [4], [3], []])
+        precondition(cycle.relatives(of: 3).siblings.isEmpty)
+        let large = try index((0..<511).map { $0 == 0 ? [] : [($0-1)/2] })
+        precondition(large.relatives(of: 254).children.map(\.id) == [509, 510])
+        precondition(large.relatives(of: 510).siblings.map(\.id) == [509])
+        print("PASS family index")
     }
 
     static func checkFamilyProfile() throws {
@@ -65,8 +59,8 @@ enum CoreTests {
         ]
         """#
         let people = try JSONDecoder().decode([Contact].self, from: Data(data.utf8))
-        let tree = FamilyTree(people)
-        let focus = FamilyProfile(people[0], relatives: tree.relatives(of: 10))
+        let family = FamilyIndex(people)
+        let focus = FamilyProfile(people[0], relatives: family.relatives(of: 10))
         precondition(focus.parents.map(\.role) == ["母亲", "父亲"])
         precondition(focus.parents.compactMap { $0.person?.id } == [11, 12])
         precondition(focus.children.map(\.name) == ["林宁", "林安"])
@@ -74,7 +68,7 @@ enum CoreTests {
         precondition(focus.spouses.first?.person?.id == 14)
         precondition(focus.siblings.compactMap { $0.person?.id } == [17, 18])
         precondition(focus.notes == "喜欢登山。" && focus.original == people[0].description)
-        let legacy = FamilyProfile(people[9], relatives: tree.relatives(of: 19))
+        let legacy = FamilyProfile(people[9], relatives: family.relatives(of: 19))
         precondition(legacy.parents.map(\.name) == ["林海", "周兰"])
         precondition(legacy.parents.allSatisfy { $0.person == nil })
         precondition(legacy.notes == "春节和母亲一起旅行。")

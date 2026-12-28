@@ -52,7 +52,7 @@ struct FamilyProfile {
     let notes: String
     let original: String?
 
-    init(_ person: Contact, relatives: FamilyTree.Relatives) {
+    init(_ person: Contact, relatives: FamilyIndex.Relatives) {
         var legacy: [Member] = []
         var text: [String] = []
         let field = #/(?:^|[\s,，;；。|·])(?:生)?(父亲|母亲|父|母|配偶|丈夫|妻子|子女|儿子|女儿|兄弟姐妹)\s*[:：是]\s*([^\s,，;；。|·]+)/#

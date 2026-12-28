@@ -11,7 +11,7 @@ struct ContactDetail: View {
         List {
             RefreshError()
             if let person = model.contacts.first(where: { $0.id == id }) {
-                let profile = FamilyProfile(person, relatives: model.tree.relatives(of: id))
+                let profile = FamilyProfile(person, relatives: model.family.relatives(of: id))
                 Section {
                     FamilyPortrait(person: person, profile: profile)
                         .listRowInsets(EdgeInsets())
@@ -22,7 +22,7 @@ struct ContactDetail: View {
                     Section("兄弟姐妹 · \(profile.siblings.count)") {
                         ForEach(profile.siblings) { member in
                             if let sibling = member.person {
-                                NavigationLink(value: DirectoryModel.Route.detail(sibling.id)) {
+                                NavigationLink(value: sibling.id) {
                                     HStack(spacing: 12) {
                                         Avatar(person: sibling, size: 44)
                                         VStack(alignment: .leading, spacing: 3) {
@@ -61,14 +61,6 @@ struct ContactDetail: View {
         .listSectionSpacing(16)
         .navigationTitle("联系人详情")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if model.tree.people.contains(where: { $0.id == id }) {
-                Button("家谱", systemImage: "point.3.connected.trianglepath.dotted") {
-                    model.path.append(.tree)
-                }
-                .labelStyle(.titleAndIcon)
-            }
-        }
         .alert("无法拨号，请检查设备或号码。", isPresented: $callFailed) {}
         .task(id: copied) {
             guard copied else { return }

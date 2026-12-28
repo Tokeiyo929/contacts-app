@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 只展示与当前联系人直接相连的两代，完整网络仍可从导航栏进入。
+/// 以当前联系人为中心，展示父母、配偶和子女。
 struct FamilyPortrait: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let person: Contact
@@ -136,7 +136,7 @@ private struct RelativeButton: View {
     var body: some View {
         if let contact = member.person {
             Button {
-                model.path.append(.detail(contact.id))
+                model.path.append(contact.id)
             } label: {
                 label
             }

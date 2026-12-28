@@ -12,7 +12,7 @@ struct DirectoryView: View {
             if !rows.isEmpty {
                 Section {
                     ForEach(rows) { person in
-                        NavigationLink(value: DirectoryModel.Route.detail(person.id)) {
+                        NavigationLink(value: person.id) {
                             HStack(spacing: 14) {
                                 Avatar(person: person, size: 46)
                                 VStack(alignment: .leading, spacing: 4) {
@@ -46,12 +46,6 @@ struct DirectoryView: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right") {
                     Task { await model.logout() }
-                }
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button { model.path.append(.tree) } label: {
-                    Label("家谱", systemImage: "point.3.connected.trianglepath.dotted")
-                        .labelStyle(.titleAndIcon)
                 }
             }
         }

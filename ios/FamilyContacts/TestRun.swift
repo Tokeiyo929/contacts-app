@@ -78,19 +78,18 @@ enum TestRun {
         directory.search = "林"
         try await capture("search", page: "directory")
         directory.search = ""
-        directory.path = [.detail(0)]
+        directory.path = [0]
         try await capture("profile", page: "detail-0")
-        guard let child = directory.tree.relatives(of: 0).children.first(where: { $0.id == 2 }) else {
+        guard let child = directory.family.relatives(of: 0).children.first(where: { $0.id == 2 }),
+              let grandchild = directory.family.relatives(of: child.id).children.first else {
             throw Failure.check(#line)
         }
-        directory.path.append(.detail(child.id))
+        directory.path.append(child.id)
         try await capture("family", page: "detail-2")
+        directory.path.append(grandchild.id)
+        try await capture("relative", page: "detail-4")
         directory.path = []
         try await wait("back") { screen == "directory" }
-        directory.path.append(.tree)
-        try await capture("tree", page: "tree")
-        directory.path.append(.detail(4))
-        try await capture("relative", page: "detail-4")
     }
 
     private static func check(_ result: Bool, line: Int = #line) throws {
@@ -127,6 +126,7 @@ enum TestRun {
         _ = await (first, second)
         await directory.refresh()
         try check(FixtureProtocol.listCount == 1 && directory.contacts.count == 7)
+        try check(directory.family.relatives(of: 4).parents.map(\.id) == [2, 3])
         directory.search = "（010） 5555"
         try check(directory.filtered.map(\.id) == [0, 1, 2])
         directory.search = "（010） 5555-0100"
@@ -137,6 +137,7 @@ enum TestRun {
         FixtureProtocol.nextStatus(401)
         await directory.refresh(force: true)
         try check(!directory.signedIn && store.read() == nil && directory.contacts.isEmpty && directory.search.isEmpty)
+        try check(directory.family.relatives(of: 4).parents.isEmpty)
         await directory.login(phone: phone, code: "012345")
         let refresh = Task { await directory.refresh() }
         try await wait("refresh") { directory.loading }

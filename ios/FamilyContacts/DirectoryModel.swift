@@ -3,12 +3,10 @@ import Observation
 
 @MainActor @Observable
 final class DirectoryModel {
-    enum Route: Hashable { case tree, detail(Int) }
-
-    var path: [Route] = []
+    var path: [Int] = []
     var search = ""
     private(set) var contacts: [Contact] = []
-    private(set) var tree = FamilyTree([])
+    private(set) var family = FamilyIndex([])
     private(set) var error: String?
     private(set) var warning: String?
     private(set) var signingIn = false
@@ -87,7 +85,7 @@ final class DirectoryModel {
         token = nil
         updated = nil
         contacts = []
-        tree = FamilyTree([])
+        family = FamilyIndex([])
         search = ""
         path = []
         loading = false
@@ -108,7 +106,7 @@ final class DirectoryModel {
                 guard !Task.isCancelled else { return }
                 if result != contacts {
                     contacts = result
-                    tree = FamilyTree(result)
+                    family = FamilyIndex(result)
                 }
                 updated = .now
             } catch {

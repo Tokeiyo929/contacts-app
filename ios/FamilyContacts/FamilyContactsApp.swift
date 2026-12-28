@@ -21,14 +21,9 @@ struct FamilyContactsApp: App {
                 if model.signedIn {
                     NavigationStack(path: $model.path) {
                         DirectoryView()
-                            .navigationDestination(for: DirectoryModel.Route.self) { route in
-                                Group {
-                                    switch route {
-                                    case .tree: FamilyTreeView()
-                                    case .detail(let id): ContactDetail(id: id)
-                                    }
-                                }
-                                .task { await model.refresh() }
+                            .navigationDestination(for: Int.self) { id in
+                                ContactDetail(id: id)
+                                    .task { await model.refresh() }
                             }
                     }
                 } else {
