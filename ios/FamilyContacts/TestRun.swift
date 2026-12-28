@@ -80,6 +80,11 @@ enum TestRun {
         directory.search = ""
         directory.path = [.detail(0)]
         try await capture("profile", page: "detail-0")
+        guard let child = directory.tree.relatives(of: 0).children.first(where: { $0.id == 2 }) else {
+            throw Failure.check(#line)
+        }
+        directory.path.append(.detail(child.id))
+        try await capture("family", page: "detail-2")
         directory.path = []
         try await wait("back") { screen == "directory" }
         directory.path.append(.tree)
@@ -123,7 +128,7 @@ enum TestRun {
         await directory.refresh()
         try check(FixtureProtocol.listCount == 1 && directory.contacts.count == 7)
         directory.search = "（010） 5555"
-        try check(directory.filtered.map(\.id) == [0, 1])
+        try check(directory.filtered.map(\.id) == [0, 1, 2])
         directory.search = "（010） 5555-0100"
         try check(directory.filtered.map(\.id) == [0])
         FixtureProtocol.nextStatus(500)

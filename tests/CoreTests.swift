@@ -25,6 +25,11 @@ enum CoreTests {
         precondition(tree.people.map(\.id) == [0,1,2])
         precondition(tree.parents == [.init(from: 2, to: 0)] && tree.spouses.count == 1)
         precondition(tree.frames[0].midY == tree.frames[1].midY && tree.frames[2].midY < tree.frames[0].midY)
+        precondition(tree.relatives(of: 0).parents.map(\.id) == [2])
+        precondition(tree.relatives(of: 1).spouses.map(\.id) == [0])
+        precondition(tree.relatives(of: 3).parents.isEmpty)
+        precondition(tree.relatives(of: 5).children.isEmpty)
+        try checkFamilyProfile()
         precondition(FamilyTree([]).size == .zero)
         func graph(_ parents: [[Int]]) throws -> FamilyTree {
             let rows: [[String: Any]] = parents.enumerated().map { i, ids in
@@ -42,5 +47,37 @@ enum CoreTests {
             precondition(!large.frames.prefix(i).contains(where: { $0.intersects(rect) }))
         }
         print("PASS family tree")
+    }
+
+    static func checkFamilyProfile() throws {
+        let data = #"""
+        [
+          {"id":10,"name":"林晓","description":"喜欢登山。\n父亲：林海，母亲：周兰，配偶：陈云","tags":{"zid":30,"pa":[20,21,20],"sp":[32]}},
+          {"id":11,"name":"周兰","tags":{"zid":21}},
+          {"id":12,"name":"林海","tags":{"zid":20}},
+          {"id":13,"name":"林海","tags":{"zid":90}},
+          {"id":14,"name":"陈云","tags":{"zid":32}},
+          {"id":15,"name":"林安","description":"族记·女 生于 2010","tags":{"zid":40,"pa":[30,32]}},
+          {"id":16,"name":"林宁","description":"生于 2007","tags":{"zid":41,"pa":[30]}},
+          {"id":17,"name":"林和","tags":{"zid":31,"pa":[21,20]}},
+          {"id":18,"name":"周舟","tags":{"zid":33,"pa":[21]}},
+          {"id":19,"name":"林星","description":"父亲是林海；母亲：周兰\n春节和母亲一起旅行。"}
+        ]
+        """#
+        let people = try JSONDecoder().decode([Contact].self, from: Data(data.utf8))
+        let tree = FamilyTree(people)
+        let focus = FamilyProfile(people[0], relatives: tree.relatives(of: 10))
+        precondition(focus.parents.map(\.role) == ["母亲", "父亲"])
+        precondition(focus.parents.compactMap { $0.person?.id } == [11, 12])
+        precondition(focus.children.map(\.name) == ["林宁", "林安"])
+        precondition(focus.children.map(\.role) == ["子女", "女儿"])
+        precondition(focus.spouses.first?.person?.id == 14)
+        precondition(focus.siblings.compactMap { $0.person?.id } == [17, 18])
+        precondition(focus.notes == "喜欢登山。" && focus.original == people[0].description)
+        let legacy = FamilyProfile(people[9], relatives: tree.relatives(of: 19))
+        precondition(legacy.parents.map(\.name) == ["林海", "周兰"])
+        precondition(legacy.parents.allSatisfy { $0.person == nil })
+        precondition(legacy.notes == "春节和母亲一起旅行。")
+        print("PASS family profile")
     }
 }

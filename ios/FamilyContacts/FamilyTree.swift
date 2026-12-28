@@ -15,6 +15,36 @@ struct FamilyTree {
     let size: CGSize
     let levels: Int
 
+    struct Relatives {
+        var parents: [Contact] = []
+        var spouses: [Contact] = []
+        var children: [Contact] = []
+        var siblings: [Contact] = []
+    }
+
+    // 与全图共用已经去重的边。详情导航使用联系人编号，不能把族记编号当作联系人编号。
+    func relatives(of id: Int) -> Relatives {
+        guard let focus = people.firstIndex(where: { $0.id == id }) else { return Relatives() }
+        let ancestors = Set(parents.filter { $0.to == focus }.map(\.from))
+        let offspring = Set(parents.filter { $0.from == focus }.map(\.to))
+        let partners = Set(spouses.compactMap { edge -> Int? in
+            if edge.from == focus { return edge.to }
+            if edge.to == focus { return edge.from }
+            return nil
+        })
+        let siblings = Set(parents.filter { ancestors.contains($0.from) }.map(\.to))
+            .subtracting(ancestors).subtracting(offspring).subtracting(partners).subtracting([focus])
+        func members(_ indices: Set<Int>) -> [Contact] {
+            indices.sorted { a, b in
+                let yearA = people[a].birthYear ?? "9999"
+                let yearB = people[b].birthYear ?? "9999"
+                return (yearA, a) < (yearB, b)
+            }.map { people[$0] }
+        }
+        return Relatives(parents: members(ancestors), spouses: members(partners),
+                         children: members(offspring), siblings: members(siblings))
+    }
+
     private struct Group {
         var members: [Int] = []
         var parents: [Int] = []

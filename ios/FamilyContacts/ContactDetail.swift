@@ -11,28 +11,16 @@ struct ContactDetail: View {
         List {
             RefreshError()
             if let person = model.contacts.first(where: { $0.id == id }) {
-                VStack(spacing: 14) {
-                    Avatar(person: person, size: 96)
-                    Text(person.name)
-                        .font(.title.bold())
-                        .multilineTextAlignment(.center)
-                        .textSelection(.enabled)
+                let profile = FamilyProfile(person, relatives: model.tree.relatives(of: id))
+                Section {
+                    FamilyPortrait(person: person, profile: profile)
+                        .listRowInsets(EdgeInsets())
+                        .testScreen("detail-\(id)")
+                    if !person.phone.isEmpty { phoneRow(person) }
                 }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                .testScreen("detail-\(id)")
-                if !person.phone.isEmpty {
-                    Section("手机号") {
-                        Text(person.phone).font(.title3).textSelection(.enabled)
-                        if let url = person.dialURL {
-                            Button("拨打电话", systemImage: "phone.fill") {
-                                openURL(url) { accepted in callFailed = !accepted }
-                            }
-                        }
-                        Button(copied ? "已复制" : "复制号码", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                            UIPasteboard.general.string = person.phone
-                            copied = true
-                        }
+                if !profile.siblings.isEmpty {
+                    Section("兄弟姐妹 · \(profile.siblings.count)") {
+                        RelativeGrid(members: profile.siblings)
                     }
                 }
                 Section {
@@ -40,19 +28,59 @@ struct ContactDetail: View {
                     if let date = person.added {
                         LabeledContent("添加日期") { Text(date, format: .dateTime.year().month().day()) }
                     }
-                    if !person.description.isEmpty { Text(person.description).textSelection(.enabled) }
+                    if !profile.notes.isEmpty { Text(profile.notes).textSelection(.enabled) }
+                    if let original = profile.original {
+                        DisclosureGroup("原始资料") {
+                            Text(original).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
                 }
             } else if model.error == nil {
                 ContentUnavailableView("未找到联系人", systemImage: "person.crop.circle.badge.questionmark")
             }
         }
+        .listSectionSpacing(16)
         .navigationTitle("联系人详情")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if model.tree.people.contains(where: { $0.id == id }) {
+                Button("家谱", systemImage: "point.3.connected.trianglepath.dotted") {
+                    model.path.append(.tree)
+                }
+                .labelStyle(.titleAndIcon)
+            }
+        }
         .alert("无法拨号，请检查设备或号码。", isPresented: $callFailed) {}
         .task(id: copied) {
             guard copied else { return }
             try? await Task.sleep(for: .seconds(2))
             copied = false
         }
+    }
+
+    private func phoneRow(_ person: Contact) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(copied ? "已复制" : "手机号").font(.caption).foregroundStyle(.secondary)
+                Text(person.phone).font(.body.monospacedDigit()).textSelection(.enabled)
+            }
+            Spacer(minLength: 0)
+            Button(copied ? "已复制" : "复制号码", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                UIPasteboard.general.string = person.phone
+                copied = true
+            }
+            .buttonStyle(.bordered)
+            if let url = person.dialURL {
+                Button("拨打电话", systemImage: "phone.fill") {
+                    openURL(url) { accepted in callFailed = !accepted }
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .tint(.indigo)
+        .padding(.vertical, 4)
     }
 }
