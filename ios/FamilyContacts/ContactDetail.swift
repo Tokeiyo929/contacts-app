@@ -20,7 +20,26 @@ struct ContactDetail: View {
                 }
                 if !profile.siblings.isEmpty {
                     Section("兄弟姐妹 · \(profile.siblings.count)") {
-                        RelativeGrid(members: profile.siblings)
+                        ForEach(profile.siblings) { member in
+                            if let sibling = member.person {
+                                NavigationLink(value: DirectoryModel.Route.detail(sibling.id)) {
+                                    HStack(spacing: 12) {
+                                        Avatar(person: sibling, size: 44)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(sibling.name).font(.headline).fixedSize(horizontal: false, vertical: true)
+                                            let info = [member.role == "兄弟姐妹" ? nil : member.role,
+                                                        sibling.birthYear.map { "\($0) 年生" }].compactMap { $0 }
+                                            if !info.isEmpty {
+                                                Text(info.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                                            }
+                                        }
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+                            } else {
+                                Label(member.name, systemImage: "person.crop.circle")
+                            }
+                        }
                     }
                 }
                 Section {

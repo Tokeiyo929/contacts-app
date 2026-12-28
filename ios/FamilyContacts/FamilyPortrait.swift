@@ -115,7 +115,7 @@ private struct KinshipLines: Shape {
     }
 }
 
-struct RelativeGrid: View {
+private struct RelativeGrid: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let members: [FamilyProfile.Member]
 
