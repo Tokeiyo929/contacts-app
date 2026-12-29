@@ -86,6 +86,10 @@ enum TestRun {
         }
         directory.path.append(child.id)
         try await capture("family", page: "detail-2")
+        directory.editing = child
+        try await capture("edit", page: "edit-relationships")
+        directory.editing = nil
+        try await Task.sleep(for: .milliseconds(700))
         directory.path.append(grandchild.id)
         try await capture("relative", page: "detail-4")
         directory.path = []
@@ -143,6 +147,36 @@ enum TestRun {
         await directory.login(phone: phone, code: "012345")
         await directory.refresh()
         try check(directory.signedIn && directory.contacts.count == 7 && store.read() == FixtureProtocol.token)
+
+        directory.editing = directory.contacts.first { $0.id == 2 }
+        var draft = RelationshipDraft(directory.family.relatives(of: 2))
+        draft.current[.children].remove(4)
+        for status in [409, 422, 500] {
+            FixtureProtocol.nextStatus(status)
+            do {
+                try await directory.saveRelationships(draft, for: 2)
+                throw Failure.check(#line)
+            } catch ContactsAPI.Failure.conflict { try check(status == 409) }
+            catch ContactsAPI.Failure.rejected(let reason) { try check(status == 422 && reason == "亲子关系有冲突。") }
+            catch ContactsAPI.Failure.unavailable { try check(status == 500) }
+            try check(directory.editing?.id == 2 && !directory.saving && draft.changed)
+            try check(directory.family.relatives(of: 2).children.map(\.id) == [4])
+        }
+        try await directory.saveRelationships(draft, for: 2)
+        try check(directory.editing == nil && !directory.saving && directory.contacts.count == 7)
+        try check(directory.family.relatives(of: 2).children.isEmpty)
+        try check(directory.family.relatives(of: 4).parents.map(\.id) == [3])
+        try check(directory.family.relatives(of: 3).children.map(\.id) == [4])
+        directory.editing = directory.contacts.first { $0.id == 2 }
+        var restore = RelationshipDraft(directory.family.relatives(of: 2))
+        restore.current[.children].insert(4)
+        FixtureProtocol.nextStatus(401)
+        do {
+            try await directory.saveRelationships(restore, for: 2)
+            throw Failure.check(#line)
+        } catch ContactsAPI.Failure.unauthorized {}
+        try check(!directory.signedIn && directory.editing == nil && !directory.saving)
+        try check(store.read() == nil && directory.contacts.isEmpty)
     }
 }
 #endif

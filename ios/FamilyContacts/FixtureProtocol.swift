@@ -27,15 +27,16 @@ final class FixtureProtocol: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url, url.host == "contacts.tuqingyu.xyz",
-              ["/auth/send", "/auth/verify", "/api/contacts"].contains(url.path) else {
+              ["/auth/send", "/auth/verify", "/api/contacts", "/api/contacts/2/relationships"].contains(url.path) else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
         let list = url.path == "/api/contacts"
+        let edit = url.path == "/api/contacts/2/relationships"
         let auth = request.value(forHTTPHeaderField: "Authorization")
-        let valid = request.httpMethod == (list ? "GET" : "POST") &&
-            (list ? auth == "Bearer " + Self.token :
-                auth == nil && request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        let valid = request.httpMethod == (list ? "GET" : edit ? "PUT" : "POST") &&
+            (list || edit ? auth == "Bearer " + Self.token : auth == nil) &&
+            (list || request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         let status = Self.lock.withLock {
             if list { Self.count += 1 }
             defer { Self.status = 200 }
@@ -44,7 +45,9 @@ final class FixtureProtocol: URLProtocol {
         if list { Thread.sleep(forTimeInterval: 0.25) }
         let body: String
         if status == 429 { body = #"{"ok":false,"retryAfter":120}"# }
+        else if status == 422 { body = #"{"error":"亲子关系有冲突。"}"# }
         else if status != 200 { body = #"{"ok":false}"# }
+        else if edit { body = Self.directory.replacingOccurrences(of: "[22,23]", with: "[23]") }
         else if list { body = Self.directory }
         else if url.path == "/auth/verify" { body = #"{"ok":true,"token":"\#(Self.token)"}"# }
         else { body = #"{"ok":true}"# }

@@ -26,6 +26,10 @@ struct FamilyContactsApp: App {
                                     .task { await model.refresh() }
                             }
                     }
+                    .sheet(item: $model.editing) { person in
+                        RelationshipEditor(person: person, relatives: model.family.relatives(of: person.id))
+                            .id(person.id)
+                    }
                 } else {
                     LoginView()
                 }

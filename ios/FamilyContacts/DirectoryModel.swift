@@ -4,8 +4,11 @@ import Observation
 @MainActor @Observable
 final class DirectoryModel {
     var path: [Int] = []
+    var editing: Contact?
+    private(set) var saving = false
     var search = ""
     private(set) var contacts: [Contact] = []
+    private var duplicateNames: Set<String> = []
     private(set) var family = FamilyIndex([])
     private(set) var error: String?
     private(set) var warning: String?
@@ -26,6 +29,9 @@ final class DirectoryModel {
     }
 
     var signedIn: Bool { token != nil }
+    func relationshipName(_ contact: Contact) -> String {
+        duplicateNames.contains(contact.name) ? "\(contact.name) #\(contact.id)" : contact.name
+    }
     var filtered: [Contact] {
         let query = Contact.normalized(search)
         return query.isEmpty ? contacts : contacts.filter { $0.matches(query) }
@@ -74,9 +80,11 @@ final class DirectoryModel {
     }
 
     private func clearExpiredSession() {
+        editing = nil
         token = nil
         updated = nil
         contacts = []
+        duplicateNames = []
         family = FamilyIndex([])
         search = ""
         path = []
@@ -85,7 +93,35 @@ final class DirectoryModel {
         if !credentials.clear() { error = "未能清除钥匙串中的会话，请解锁设备后重试。" }
     }
 
+    private func apply(_ result: [Contact]) {
+        if result != contacts {
+            contacts = result
+            duplicateNames = Set(Dictionary(grouping: result, by: \.name).filter { $0.value.count > 1 }.keys)
+            family = FamilyIndex(result)
+        }
+        error = nil
+        updated = .now
+    }
+
+    func saveRelationships(_ draft: RelationshipDraft, for id: Int) async throws {
+        guard !saving, draft.changed else { return }
+        saving = true
+        defer { saving = false }
+        // 先等正在进行的读取结束，防止它的旧结果覆盖保存后的资料。
+        if let pending { await pending.value }
+        guard let token else { throw ContactsAPI.Failure.unauthorized }
+        do {
+            let result = try await api.saveRelationships(draft, for: id, token: token)
+            apply(result)
+            editing = nil
+        } catch ContactsAPI.Failure.unauthorized {
+            clearExpiredSession()
+            throw ContactsAPI.Failure.unauthorized
+        }
+    }
+
     func refresh(force: Bool = false) async {
+        guard !saving, editing == nil || force else { return }
         guard let token else { return }
         if let pending { return await pending.value }
         if !force, let updated, Date.now.timeIntervalSince(updated) < 60 { return }
@@ -99,11 +135,7 @@ final class DirectoryModel {
             do {
                 let result = try await api.contacts(token)
                 guard !Task.isCancelled else { return }
-                if result != contacts {
-                    contacts = result
-                    family = FamilyIndex(result)
-                }
-                updated = .now
+                apply(result)
             } catch {
                 guard !Task.isCancelled else { return }
                 if case ContactsAPI.Failure.unauthorized = error {

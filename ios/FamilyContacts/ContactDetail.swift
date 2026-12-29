@@ -51,6 +51,12 @@ struct ContactDetail: View {
         .listSectionSpacing(16)
         .navigationTitle("联系人详情")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let person = model.contacts.first(where: { $0.id == id }) {
+                Button("编辑关系") { model.editing = person }
+                    .disabled(model.loading || model.saving)
+            }
+        }
         .alert("无法拨号，请检查设备或号码。", isPresented: $callFailed) {}
         .task(id: copied) {
             guard copied else { return }

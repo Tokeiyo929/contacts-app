@@ -13,6 +13,21 @@ export function contacts(sql) {
       return row;
     },
 
+    async saveRelations(snapshot, changes) {
+      // 按固定顺序锁定并重新检查关系快照，避免并发修改绕过环路检查或只写入关系的一端。
+      const original = Object.fromEntries(snapshot.map(row => [row.id, row.tags]));
+      const updates = Array.from(changes, ([id, patch]) => ({ id, patch }));
+      const rows = await sql.query(`
+        WITH locked AS MATERIALIZED (SELECT id, tags FROM contacts ORDER BY id FOR UPDATE),
+        verified AS (SELECT jsonb_object_agg(id, tags) = $1::jsonb AS ok FROM locked)
+        UPDATE contacts c
+        SET tags = (CASE WHEN jsonb_typeof(c.tags) = 'object' THEN c.tags ELSE '{}'::jsonb END) || u.patch
+        FROM jsonb_to_recordset($2::jsonb) AS u(id integer, patch jsonb), verified
+        WHERE verified.ok AND c.id = u.id
+        RETURNING c.id`, [JSON.stringify(original), JSON.stringify(updates)]);
+      return rows.length === updates.length;
+    },
+
     async create({ name = "", phone = "", description = "", notes = "", tags = [],
                    gender = null, birth_year = null, is_deceased = null, courtesy_name = null }) {
       const [row] = await sql.query(`

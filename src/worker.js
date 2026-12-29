@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { contacts } from "./contacts.js";
+import { editRelationships } from "./relationships.js";
 
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -64,7 +65,7 @@ export function createWorker(connect = neon) {
       const { pathname } = new URL(request.url);
       const { method } = request;
       if (pathname === "/" || pathname === "/index.html") return new Response("contacts-app API");
-      const route = pathname.match(/^\/api\/contacts(?:\/(\d+))?$/);
+      const route = pathname.match(/^\/api\/contacts(?:\/(\d+)(\/relationships)?)?$/);
       const auth = method === "POST" && ["/auth/send", "/auth/verify", "/auth/logout"].includes(pathname);
       if (!route && !auth) return error("接口不存在", 404);
       const response = await authenticate(request, env, pathname);
@@ -75,6 +76,11 @@ export function createWorker(connect = neon) {
       if (!collection && !Number.isSafeInteger(id)) return error("联系人编号无效", 400);
       try {
         const store = contacts(connect(env.DATABASE_URL));
+        if (route[2]) {
+          if (method !== "PUT") return error("不支持此操作", 405);
+          const result = await editRelationships(store, id, await readObject(request));
+          return result.error ? error(result.error, result.status) : json(result);
+        }
         if (method === "GET") {
           if (collection) return json({ contacts: await store.list() });
           const contact = await store.get(id);

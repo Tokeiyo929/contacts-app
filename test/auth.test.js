@@ -76,7 +76,8 @@ test("拒绝旧密码、无效令牌和内部路由", async () => {
   const { call, queries } = setup(() => { calls++; return Response.json({ ok: true }); });
   const legacy = { "X-Pin": "obsolete" };
   assert.equal((await call("/api/login", "POST", legacy, { pin: "obsolete" })).status, 404);
-  for (const [path, method] of [["", "GET"], ["", "POST"], ["/0", "GET"], ["/0", "PATCH"], ["/0", "DELETE"]]) {
+  for (const [path, method] of [["", "GET"], ["", "POST"], ["/0", "GET"], ["/0", "PATCH"],
+                               ["/0", "DELETE"], ["/0/relationships", "PUT"]]) {
     for (const headers of [legacy, {}, { Authorization: "Bearer invalid" }]) {
       assert.equal((await call("/api/contacts" + path, method, headers)).status, 401);
     }

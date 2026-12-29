@@ -1,6 +1,6 @@
 # 家庭联系人
 
-原生 SwiftUI 客户端，支持 iOS 17 及以上的 iPhone 和 iPad。Cloudflare Worker 在 `contacts.tuqingyu.xyz` 提供 API，数据保存在 Neon PostgreSQL。客户端只读，不需要系统通讯录权限。
+原生 SwiftUI 客户端，支持 iOS 17 及以上的 iPhone 和 iPad。Cloudflare Worker 在 `contacts.tuqingyu.xyz` 提供 API，数据保存在 Neon PostgreSQL。可查看联系人并编辑亲属关系，无需系统通讯录权限。
 
 ## 安装与使用
 
@@ -10,7 +10,8 @@
 - 钥匙串只保存本机的会话令牌。会话有效期为 180 天，重新登录会替换上一次的家庭联系人会话，不影响知序或朋友。打开应用时自动恢复会话。联系人接口返回 401 时清除本机会话和内存缓存，返回登录页重新验证。
 - 按姓名或手机号搜索，忽略大小写、空格、括号与连字符。列表按姓名排序，同名时按联系人编号排序，未命名的联系人排在末尾。点按联系人可查看资料、复制号码和拨号。
 - 详情页以当前联系人为中心，上方显示父母，下方显示子女，另列配偶和兄弟姐妹。点按带箭头的亲属可查看对方资料。性别、出生年份和已故标记在关系图中展示，字和备注单独显示。缺少性别时用中性称谓。布局参考了 [Gramps Web 的上下代视图](https://github.com/gramps-project/gramps-web/blob/main/src/charts/TreeChart.js) 和 [webtrees 的家庭分组](https://github.com/fisharebest/webtrees/tree/main/resources/views/modules/relatives)。
-- 列表和详情共享一分钟的内存缓存。下拉立即刷新。刷新失败时可继续查看已有资料或点「重试」。
+- 在详情右上角点「编辑关系」，按姓名或手机号搜索并选择父母、配偶、子女。点红色减号可解除关系，保留联系人。选错类别时先移除，再添加到正确分组。点「保存」核对变更并确认，双方详情会一起更新。兄弟姐妹按共同父母推算，可以从编辑页进入对方的关系页修改父母。
+- 列表和详情共享一分钟的内存缓存。下拉立即刷新。刷新失败时可继续查看已有资料或点「重试」。保存遇到网络错误时保留当前草稿，遇到关系冲突时可放弃修改并刷新。
 
 ## 测试和发布
 
@@ -47,7 +48,8 @@ npx wrangler deploy --dry-run
 - `contacts` 新增 `gender`（男或女）、`birth_year`（四位整数）、`is_deceased`（布尔值）和 `courtesy_name`（字）。未知值为 `null`，PATCH 时传 `null` 可清空，省略则保留。旧版 `description` 仅用于兼容，日常读写不会从它推断任何资料。
 - `people` 保存 `id, name, phone, province, city, description, avatar_url, notes` 等共用资料。添加时间仅供朋友应用使用，家庭联系人接口不返回该字段。新增使用现有的 `contacts_seq` 序列。
 - `contacts.id` 关联 `people.id`，`contacts.tags` 为 JSONB。亲属关系使用对象形式，例如 `{"zid":10,"gen":2,"pa":[3],"sp":[11]}`。其中 `zid` 是族记编号，`pa` 和 `sp` 分别是父母和配偶的族记编号。打开详情使用联系人编号。
-- 联系人接口和退出登录需要请求头 `Authorization: Bearer <token>`。写入时 `tags` 是完整替换，旧式标签数组不包含亲属关系。更新联系人时要保留关系字段。
+- 联系人接口和旧版会话撤销接口需要请求头 `Authorization: Bearer <token>`。PATCH 写入 `tags` 会完整替换标签。编辑亲属请使用下方的 PUT 接口。
+- 关系编辑传编辑前后的完整关系，使用联系人编号。例如 `{"previous":{"parents":[2],"spouses":[],"children":[]},"current":{"parents":[3],"spouses":[],"children":[]}}`。服务端核对旧关系，检查重复、自引用及亲子循环，原子更新相关成员的 `pa` 和 `sp`，返回更新后的 `{ contacts }`。关系发生冲突时返回 409，重复提交已生效的修改会返回成功。
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
@@ -56,6 +58,7 @@ npx wrangler deploy --dry-run
 | POST | `/auth/logout` | 撤销当前会话 |
 | GET | `/api/contacts` | 返回 `{ contacts }` |
 | GET | `/api/contacts/:id` | 返回 `{ contact }` |
+| PUT | `/api/contacts/:id/relationships` | 修改父母、配偶和子女关系 |
 | POST | `/api/contacts` | 新增，支持 name、phone、notes、tags、gender、birth_year、is_deceased、courtesy_name 和旧版 description |
 | PATCH | `/api/contacts/:id` | 更新 name、phone、notes、tags、gender、birth_year、is_deceased、courtesy_name |
 | DELETE | `/api/contacts/:id` | 删除联系人及其对应的 people 记录 |

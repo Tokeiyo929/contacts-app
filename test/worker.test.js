@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { createWorker } from "../src/worker.js";
+import { contacts as contactStore } from "../src/contacts.js";
 
 const db = new PGlite();
 const migration = readFileSync(new URL("../migrations/001_contact_profile.sql", import.meta.url), "utf8");
@@ -147,4 +148,57 @@ test("第二张表写入失败会回滚，内部错误不返回客户端", async
   const body = await call("contacts", "POST", { name: "orphan", tags: ["invalid"] }, 500);
   assert.doesNotMatch(body.error, /constraint|contacts|tags/);
   assert.equal((await db.query("SELECT id FROM people WHERE name = 'orphan'")).rows.length, 0);
+});
+
+test("关系编辑只改变指定的关系，同步配偶与子女，支持反向纠错和无编号成员", async () => {
+  const create = async tags => (await call("contacts", "POST", { name: "同名", tags })).id;
+  const focus = await create({ zid: 0, gen: 2, pa: [9], extra: { keep: true } });
+  const old = await create({ zid: "9", sp: ["0"] });
+  const partner = await create({ zid: 11, sp: [12] });
+  const child = await create({ zid: 12, pa: [11] });
+  const other = await create([]);
+  const path = "contacts/" + focus + "/relationships";
+  const tags = async id => (await call("contacts/" + id)).contact.tags;
+  const previous = { parents: [old], spouses: [old], children: [] };
+  const current = { parents: [other], spouses: [partner], children: [child] };
+  const result = await call(path, "PUT", { previous, current });
+  const key = (await tags(other)).zid;
+  assert.ok(key);
+  assert.deepEqual(await tags(focus), { zid: 0, gen: 2, pa: [key], sp: [11], extra: { keep: true } });
+  assert.deepEqual((await tags(old)).sp, []);
+  assert.deepEqual((await tags(partner)).sp, [12, 0]);
+  assert.deepEqual((await tags(child)).pa, [11, 0]);
+  assert.deepEqual(result, await call("contacts"));
+  assert.deepEqual(await call(path, "PUT", { previous, current }), result);
+  await call(path, "PUT", { previous, current: { ...current, children: [] } }, 409);
+  await call(path, "PUT", { previous: current, current: { parents: [child], spouses: [], children: [other] } });
+  assert.deepEqual((await tags(child)).pa, [11]);
+  assert.deepEqual((await tags(other)).pa, [0]);
+  assert.deepEqual((await tags(partner)).sp, [12]);
+  for (const id of [focus, old, partner, child, other]) await call("contacts/" + id, "DELETE");
+});
+
+test("拒绝自引用、重复、跨代环和过期快照，失败时不写入任何一端", async () => {
+  const create = async tags => (await call("contacts", "POST", { tags })).id;
+  const first = await create({ zid: 20 });
+  const next = await create({ zid: 21, pa: [20] });
+  const last = await create({ zid: 22, pa: [21] });
+  const path = "contacts/" + first + "/relationships";
+  const previous = { parents: [], spouses: [], children: [next] };
+  const before = await call("contacts");
+  for (const [fields, status] of [[{ parents: [first] }, 400], [{ spouses: [next] }, 400],
+                                 [{ parents: [last, last] }, 400], [{ parents: [last] }, 422],
+                                 [{ spouses: [last] }, 422], [{ children: [99] }, 409]]) {
+    await call(path, "PUT", { previous, current: { ...previous, ...fields } }, status);
+  }
+  await call(path, "PUT", {}, 400);
+  await call(path, "DELETE", undefined, 405);
+  assert.deepEqual(await call("contacts"), before);
+  await call("contacts/" + next, "PATCH", { tags: { zid: 21, pa: [20], gen: 2 } });
+  const store = contactStore({ query: async (query, values) => (await db.query(query, values)).rows });
+  const edits = new Map([[first, { sp: [22] }], [last, { sp: [20] }]]);
+  assert.equal(await store.saveRelations(before.contacts, edits), false);
+  assert.equal((await call("contacts/" + first)).contact.tags.sp, undefined);
+  assert.equal((await call("contacts/" + last)).contact.tags.sp, undefined);
+  for (const id of [first, next, last]) await call("contacts/" + id, "DELETE");
 });
