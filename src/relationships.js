@@ -25,7 +25,9 @@ export async function editRelationships(store, id, body) {
   const selected = groups.flatMap(key => current[key]);
   if (new Set(selected).size !== selected.length) return invalid;
 
-  const contacts = await store.list();
+  // PostgreSQL 的大整数编号可能以字符串返回。与客户端提交的数字保持一致。
+  const contacts = (await store.list()).map(row => ({ ...row, id: Number(row.id) }));
+  if (contacts.some(row => !Number.isSafeInteger(row.id))) return conflict;
   const people = new Map(contacts.map(row => [row.id, row]));
   if (!people.has(id)) return { status: 404, error: "联系人不存在" };
   const byFamily = new Map();
@@ -38,6 +40,7 @@ export async function editRelationships(store, id, body) {
   const refs = (row, field) => Array.isArray(row.tags?.[field]) ? row.tags[field] : [];
   const resolve = ref => byFamily.get(keyOf(ref));
   const parents = new Map();
+  const otherCouples = [];
   const actual = { parents: new Set(), spouses: new Set(), children: new Set() };
   for (const row of contacts) {
     const ids = new Set(refs(row, "pa").map(resolve).filter(n => n !== undefined && n !== row.id));
@@ -48,7 +51,8 @@ export async function editRelationships(store, id, body) {
       const other = resolve(ref);
       if (other === undefined || other === row.id) continue;
       if (row.id === id) actual.spouses.add(other);
-      if (other === id) actual.spouses.add(row.id);
+      else if (other === id) actual.spouses.add(row.id);
+      else otherCouples.push([row.id, other]);
     }
   }
   if (same(actual, current)) return { contacts }; // 保存后断网，重试仍可成功
@@ -71,12 +75,20 @@ export async function editRelationships(store, id, body) {
     return false;
   }
   if (reaches(id, id)) return { status: 422, error: "不能将后代设为父母，或将长辈设为子女。" };
-  if (current.spouses.some(n => reaches(id, n) || reaches(n, id))) {
+  // 本人也可能成为另一对配偶之间新增的亲子路径上的一环。
+  const viaFocus = (a, b) => reaches(a, id) && reaches(id, b);
+  if (current.spouses.some(n => reaches(id, n) || reaches(n, id)) ||
+      otherCouples.some(([a, b]) => viaFocus(a, b) || viaFocus(b, a))) {
     return { status: 422, error: "配偶不能同时是直系长辈或后代。" };
   }
 
   const changes = new Map();
-  for (const n of new Set([id, ...selected, ...groups.flatMap(k => previous[k])])) {
+  const changed = {};
+  for (const key of groups) {
+    const before = actual[key], after = new Set(current[key]);
+    changed[key] = [...new Set([...before, ...after])].filter(n => before.has(n) !== after.has(n));
+  }
+  for (const n of new Set([id, ...Object.values(changed).flat()])) {
     const tags = people.get(n).tags;
     if ((Array.isArray(tags) && tags.length) || (tags != null && typeof tags !== "object") ||
         ["pa", "sp"].some(k => tags?.[k] != null && !Array.isArray(tags[k]))) {
@@ -93,13 +105,13 @@ export async function editRelationships(store, id, body) {
     patch[field] = add ? [...ids, key] : ids.filter(value => !matches(value));
     changes.set(from, patch);
   }
-  for (const n of new Set([...actual.parents, ...current.parents])) {
+  for (const n of changed.parents) {
     link(id, "pa", n, current.parents.includes(n));
   }
-  for (const n of new Set([...actual.children, ...current.children])) {
+  for (const n of changed.children) {
     link(n, "pa", id, current.children.includes(n));
   }
-  for (const n of new Set([...actual.spouses, ...current.spouses])) {
+  for (const n of changed.spouses) {
     link(id, "sp", n, current.spouses.includes(n));
     link(n, "sp", id, current.spouses.includes(n));
   }

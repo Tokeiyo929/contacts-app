@@ -178,6 +178,22 @@ test("关系编辑只改变指定的关系，同步配偶与子女，支持反�
   for (const id of [focus, old, partner, child, other]) await call("contacts/" + id, "DELETE");
 });
 
+test("改父母时保留单向配偶和未知引用，防止将其他配偶变成祖孙", async () => {
+  const create = async tags => (await call("contacts", "POST", { tags })).id;
+  const focus = await create({ zid: "a", pa: ["unknown"] });
+  const partner = await create({ zid: "b", sp: ["a"] });
+  const parent = await create({ zid: "c", sp: ["d"] });
+  const child = await create({ zid: "d" });
+  const path = "contacts/" + focus + "/relationships";
+  const previous = { parents: [], spouses: [partner], children: [] };
+  const current = { ...previous, parents: [parent] };
+  await call(path, "PUT", { previous, current: { ...current, children: [child] } }, 422);
+  await call(path, "PUT", { previous, current });
+  assert.deepEqual((await call("contacts/" + focus)).contact.tags, { zid: "a", pa: ["unknown", "c"] });
+  assert.deepEqual((await call("contacts/" + partner)).contact.tags, { zid: "b", sp: ["a"] });
+  for (const id of [focus, partner, parent, child]) await call("contacts/" + id, "DELETE");
+});
+
 test("拒绝自引用、重复、跨代环和过期快照，失败时不写入任何一端", async () => {
   const create = async tags => (await call("contacts", "POST", { tags })).id;
   const first = await create({ zid: 20 });
