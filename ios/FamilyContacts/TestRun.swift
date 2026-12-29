@@ -130,9 +130,10 @@ enum TestRun {
         _ = await (first, second)
         await directory.refresh()
         try check(FixtureProtocol.listCount == 1 && directory.contacts.count == 7)
+        try check(directory.contacts.map(\.id) == [2, 0, 1, 4, 3, 5, 6])
         try check(directory.family.relatives(of: 4).parents.map(\.id) == [2, 3])
         directory.search = "（010） 5555"
-        try check(Set(directory.filtered.map(\.id)) == [0, 1, 2])
+        try check(directory.filtered.map(\.id) == [2, 0, 1])
         directory.search = "（010） 5555-0100"
         try check(directory.filtered.map(\.id) == [0])
         FixtureProtocol.nextStatus(500)
@@ -164,6 +165,7 @@ enum TestRun {
         }
         try await directory.saveRelationships(draft, for: 2)
         try check(directory.editing == nil && !directory.saving && directory.contacts.count == 7)
+        try check(directory.contacts.map(\.id) == [2, 0, 1, 3, 5, 4, 6])
         try check(directory.family.relatives(of: 2).children.isEmpty)
         try check(directory.family.relatives(of: 4).parents.map(\.id) == [3])
         try check(directory.family.relatives(of: 3).children.map(\.id) == [4])

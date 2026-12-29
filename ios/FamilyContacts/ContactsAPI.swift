@@ -83,6 +83,6 @@ struct ContactsAPI {
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         let result: Directory = try await send(request)
         guard Set(result.contacts.map(\.id)).count == result.contacts.count else { throw Failure.invalidResponse }
-        return result.contacts.sorted(by: Contact.ordered)
+        return result.contacts
     }
 }

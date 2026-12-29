@@ -7,6 +7,7 @@ import { contacts as contactStore } from "../src/contacts.js";
 
 const db = new PGlite();
 const migration = readFileSync(new URL("../migrations/001_contact_profile.sql", import.meta.url), "utf8");
+const selfMigration = readFileSync(new URL("../migrations/002_contact_self.sql", import.meta.url), "utf8");
 const token = "c".repeat(64);
 const env = {
   DATABASE_URL: "memory",
@@ -46,6 +47,7 @@ before(async () => {
     INSERT INTO contacts(id,tags) VALUES (101,'{"zid":1,"gen":2}'), (102,'{"zid":2}'), (103,'{"zid":3}'), (104,'[]');
   `);
   await db.query(migration);
+  await db.query(selfMigration);
 });
 after(() => db.close());
 
@@ -105,6 +107,7 @@ test("编号 0、家谱对象、仅改标签、只改公共字段与跨表写入
   const { contacts } = await call("contacts");
   assert.equal(contacts.length, 1);
   assert.equal("added_at" in contacts[0], false);
+  assert.equal(contacts[0].is_self, false);
   assert.deepEqual(contacts[0].tags, tags);
   const path = "contacts/" + id;
   await call(path, "PATCH", { name: "B" });
@@ -158,10 +161,15 @@ test("关系编辑只改变指定的关系，同步配偶与子女，支持反�
   const child = await create({ zid: 12, pa: [11] });
   const other = await create([]);
   const path = "contacts/" + focus + "/relationships";
+  await db.query("UPDATE contacts SET is_self = true WHERE id = $1", [focus]);
+  await db.query(selfMigration);
+  await assert.rejects(db.query("UPDATE contacts SET is_self = true WHERE id = $1", [other]), { code: "23505" });
+  await call("contacts/" + other, "PATCH", { is_self: true }, 400);
   const tags = async id => (await call("contacts/" + id)).contact.tags;
   const previous = { parents: [old], spouses: [old], children: [] };
   const current = { parents: [other], spouses: [partner], children: [child] };
   const result = await call(path, "PUT", { previous, current });
+  assert.deepEqual(result.contacts.filter(row => row.is_self).map(row => row.id), [focus]);
   const key = (await tags(other)).zid;
   assert.ok(key);
   assert.deepEqual(await tags(focus), { zid: 0, gen: 2, pa: [key], sp: [11], extra: { keep: true } });

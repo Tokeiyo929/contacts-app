@@ -94,10 +94,12 @@ final class DirectoryModel {
     }
 
     private func apply(_ result: [Contact]) {
-        if result != contacts {
-            contacts = result
+        let index = FamilyIndex(result)
+        let ordered = index.directoryOrder(result)
+        if ordered != contacts {
+            contacts = ordered
             duplicateNames = Set(Dictionary(grouping: result, by: \.name).filter { $0.value.count > 1 }.keys)
-            family = FamilyIndex(result)
+            family = index
         }
         error = nil
         updated = .now

@@ -14,7 +14,8 @@ enum CoreTests {
         ]
         """#
         let contacts = try JSONDecoder().decode([Contact].self, from: Data(sample.utf8))
-        precondition(contacts.reversed().sorted(by: Contact.ordered).map(\.id) == [0, 1, 2, 3, 4, 5])
+        precondition(FamilyIndex(contacts).directoryOrder(Array(contacts.reversed())).map(\.id) == [0, 1, 2, 3, 4, 5])
+        try checkDistanceOrder()
         precondition(contacts[0].matches("ab") && contacts[0].matches("1380000"))
         precondition(contacts[0].dialURL?.absoluteString == "tel:+8613800001234")
         precondition(contacts[5].dialURL == nil && contacts[5].region == "上海")
@@ -41,6 +42,30 @@ enum CoreTests {
         precondition(large.relatives(of: 254).children.map(\.id) == [509, 510])
         precondition(large.relatives(of: 510).siblings.map(\.id) == [509])
         print("PASS family index")
+    }
+
+    static func checkDistanceOrder() throws {
+        let data = #"""
+        [
+          {"id":0,"name":"阿远","birth_year":1900,"tags":{"zid":80}},
+          {"id":1,"name":"安","birth_year":1940,"tags":{"zid":81,"pa":[80]}},
+          {"id":2,"name":"周","birth_year":1970,"tags":{"zid":82,"pa":[81],"sp":[83]}},
+          {"id":3,"name":"周","tags":{"zid":"83"}},
+          {"id":4,"name":"郑","is_self":true,"tags":{"zid":84,"pa":[82,83]}},
+          {"id":5,"name":"张","tags":{"zid":85,"pa":[82]}},
+          {"id":6,"name":"王","birth_year":1989,"tags":{"zid":86,"sp":[84]}},
+          {"id":7,"name":"陈","tags":{"zid":87,"pa":[84,86]}},
+          {"id":8,"name":"白","tags":{"zid":88,"pa":[89]}},
+          {"id":9,"name":"艾","tags":{"zid":89,"pa":[88]}},
+          {"id":10,"name":"李","tags":[]}
+        ]
+        """#
+        let contacts = try JSONDecoder().decode([Contact].self, from: Data(data.utf8))
+        for rows in [contacts, Array(contacts.reversed())] {
+            let result = FamilyIndex(rows).directoryOrder(rows)
+            precondition(result.map(\.id) == [4, 2, 6, 3, 7, 5, 1, 0, 8, 9, 10])
+        }
+        print("PASS distance order")
     }
 
     static func checkFamilyProfile() throws {

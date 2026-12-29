@@ -1,7 +1,7 @@
 const selectContact = `
   SELECT p.id, p.name, p.phone, p.province, p.city, p.description,
          p.avatar_url, p.notes, c.tags,
-         c.gender, c.birth_year, c.is_deceased, c.courtesy_name
+         c.gender, c.birth_year, c.is_deceased, c.courtesy_name, c.is_self
   FROM contacts c JOIN people p ON p.id = c.id`;
 
 // 每次写入只发一条 SQL。两张表一起成功或回滚，且只能操作 contacts 中的成员。

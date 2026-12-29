@@ -1,4 +1,4 @@
-/// 只为联系人详情索引直接亲属，不计算全家族的布局。
+/// 详情和联系人排序共用双向的亲子、配偶关系。
 struct FamilyIndex {
     struct Relatives {
         var parents: [Contact] = []
@@ -35,6 +35,36 @@ struct FamilyIndex {
                 partners[spouse, default: []].insert(index)
             }
         }
+    }
+
+    func directoryOrder(_ contacts: [Contact]) -> [Contact] {
+        guard let me = contacts.first(where: { $0.isSelf }) else {
+            return contacts.sorted { $0.id < $1.id }
+        }
+        // 广度优先遍历。第一次抵达的距离最短，避免重复路径或环路造成重复计数。
+        var distances = [me.id: 0]
+        var queue: [Int] = byContact[me.id].map { [$0] } ?? []
+        var head = 0
+        while head < queue.count {
+            let index = queue[head]
+            head += 1
+            let nextDistance = distances[people[index].id, default: 0] + 1
+            for links in [parents[index], children[index], partners[index]] {
+                guard let links else { continue }
+                for neighbor in links {
+                    let id = people[neighbor].id
+                    guard distances[id] == nil else { continue }
+                    distances[id] = nextDistance
+                    queue.append(neighbor)
+                }
+            }
+        }
+        let siblings = Set(relatives(of: me.id).siblings.map(\.id))
+        func rank(_ person: Contact) -> (Int, Int, Int, Int) {
+            (distances[person.id] ?? Int.max, siblings.contains(person.id) ? 0 : 1,
+             person.birthYear ?? Int.max, person.id)
+        }
+        return contacts.sorted { rank($0) < rank($1) }
     }
 
     func relatives(of id: Int) -> Relatives {

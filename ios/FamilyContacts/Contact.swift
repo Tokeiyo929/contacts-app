@@ -4,6 +4,7 @@ struct Contact: Decodable, Identifiable, Equatable {
     enum Gender: String, Decodable { case male = "男", female = "女" }
 
     let id: Int
+    let isSelf: Bool
     let name: String
     let phone: String
     let region: String
@@ -18,7 +19,7 @@ struct Contact: Decodable, Identifiable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, phone, province, city, avatar_url, notes, tags
-        case gender, birth_year, is_deceased, courtesy_name
+        case gender, birth_year, is_deceased, courtesy_name, is_self
     }
 
     init(from decoder: Decoder) throws {
@@ -33,6 +34,7 @@ struct Contact: Decodable, Identifiable, Equatable {
         } else {
             throw DecodingError.dataCorruptedError(forKey: .id, in: fields, debugDescription: "联系人编号无效")
         }
+        isSelf = try fields.decodeIfPresent(Bool.self, forKey: .is_self) ?? false
         name = text(.name).isEmpty ? "未命名" : text(.name)
         phone = text(.phone)
         index = Self.normalized(name) + " " + Self.normalized(phone)
@@ -51,15 +53,6 @@ struct Contact: Decodable, Identifiable, Equatable {
 
     static func normalized(_ value: String) -> String {
         value.lowercased().filter { !$0.isWhitespace && !"()（）-".contains($0) }
-    }
-
-    static func ordered(_ a: Contact, _ b: Contact) -> Bool {
-        if a.name != b.name {
-            if a.name == "未命名" { return false }
-            if b.name == "未命名" { return true }
-        }
-        let order = a.name.compare(b.name, locale: Locale(identifier: "zh-Hans-CN"))
-        return order == .orderedSame ? a.id < b.id : order == .orderedAscending
     }
 
     func matches(_ query: String) -> Bool { query.isEmpty || index.contains(query) }
