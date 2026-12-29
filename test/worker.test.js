@@ -103,11 +103,13 @@ test("编号 0、家谱对象、仅改标签、只改公共字段与跨表写入
   assert.equal(queries - start, 1);
   const { contacts } = await call("contacts");
   assert.equal(contacts.length, 1);
+  assert.equal("added_at" in contacts[0], false);
   assert.deepEqual(contacts[0].tags, tags);
   const path = "contacts/" + id;
   await call(path, "PATCH", { name: "B" });
   await call(path, "PATCH", { tags: ["family"] });
   const { contact } = await call(path);
+  assert.equal("added_at" in contact, false);
   assert.equal(contact.name, "B");
   assert.deepEqual(contact.tags, ["family"]);
   const count = queries;

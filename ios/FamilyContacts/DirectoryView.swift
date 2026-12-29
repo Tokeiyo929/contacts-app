@@ -26,7 +26,7 @@ struct DirectoryView: View {
                         }
                     }
                 } header: {
-                    Text(model.search.isEmpty ? "\(rows.count) 人 · 按添加时间排序" : "匹配 \(rows.count) 人")
+                    Text(model.search.isEmpty ? "\(rows.count) 人" : "匹配 \(rows.count) 人")
                 }
             }
         }

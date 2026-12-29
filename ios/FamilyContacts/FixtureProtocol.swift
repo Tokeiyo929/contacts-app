@@ -11,8 +11,8 @@ final class FixtureProtocol: URLProtocol {
 
     private static let directory = #"""
     {"contacts":[
-      {"id":0,"name":"林知远","phone":"(010) 5555-0100","province":"Fujian","city":"Fuzhou","gender":"男","birth_year":1954,"courtesy_name":"明远","is_deceased":true,"notes":"喜欢摄影和园艺。\n每年春节都会整理全家福，给大家寄一份相册。","added_at":"2020-06-01T11:00:00.000Z","tags":{"zid":20,"gen":1,"sp":[21]}},
-      {"id":1,"name":"周兰","phone":"010 5555 0101","gender":"女","birth_year":1956,"added_at":"2020-06-02T00:00:00Z","tags":{"zid":21,"gen":1}},
+      {"id":0,"name":"林知远","phone":"(010) 5555-0100","province":"Fujian","city":"Fuzhou","gender":"男","birth_year":1954,"courtesy_name":"明远","is_deceased":true,"notes":"喜欢摄影和园艺。\n每年春节都会整理全家福，给大家寄一份相册。","tags":{"zid":20,"gen":1,"sp":[21]}},
+      {"id":1,"name":"周兰","phone":"010 5555 0101","gender":"女","birth_year":1956,"tags":{"zid":21,"gen":1}},
       {"id":2,"name":"林晓","phone":"010 5555 0112","gender":"女","birth_year":1980,"notes":"爱好登山和摄影。","tags":{"zid":22,"gen":2,"pa":[20,21],"sp":[23]}},
       {"id":3,"name":"陈云","phone":"+1 (202) 555-0142","gender":"男","birth_year":null,"tags":{"zid":23}},
       {"id":4,"name":"林安","city":"Shanghai","province":"Shanghai","gender":"女","birth_year":2010,"tags":{"zid":24,"gen":3,"pa":[22,23]}},

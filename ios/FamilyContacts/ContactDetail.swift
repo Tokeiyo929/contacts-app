@@ -42,9 +42,6 @@ struct ContactDetail: View {
                 Section {
                     if !person.courtesyName.isEmpty { LabeledContent("字", value: person.courtesyName) }
                     if !person.region.isEmpty { LabeledContent("地区", value: person.region) }
-                    if let date = person.added {
-                        LabeledContent("添加日期") { Text(date, format: .dateTime.year().month().day()) }
-                    }
                     if !person.notes.isEmpty { Text(person.notes).textSelection(.enabled) }
                 }
             } else if model.error == nil {

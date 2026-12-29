@@ -13,12 +13,11 @@ struct Contact: Decodable, Identifiable, Equatable {
     let isDeceased: Bool?
     let courtesyName: String
     let notes: String
-    let added: Date?
     let family: Family?
     private let index: String
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, phone, province, city, avatar_url, notes, added_at, tags
+        case id, name, phone, province, city, avatar_url, notes, tags
         case gender, birth_year, is_deceased, courtesy_name
     }
 
@@ -46,10 +45,6 @@ struct Contact: Decodable, Identifiable, Equatable {
         isDeceased = try fields.decodeIfPresent(Bool.self, forKey: .is_deceased)
         courtesyName = text(.courtesy_name)
         notes = text(.notes)
-        let date = text(.added_at)
-        added = (try? Date(date, strategy: .iso8601.time(includingFractionalSeconds: true)))
-            ?? (try? Date(date, strategy: .iso8601))
-            ?? (try? Date(date, strategy: .iso8601.year().month().day()))
         family = (try? fields.decode(Family.self, forKey: .tags))
             ?? (try? JSONDecoder().decode(Family.self, from: Data(text(.tags).utf8)))
     }
@@ -59,8 +54,12 @@ struct Contact: Decodable, Identifiable, Equatable {
     }
 
     static func ordered(_ a: Contact, _ b: Contact) -> Bool {
-        if a.added != b.added { return (a.added ?? .distantFuture) < (b.added ?? .distantFuture) }
-        return a.name.compare(b.name, locale: Locale(identifier: "zh-Hans-CN")) == .orderedAscending
+        if a.name != b.name {
+            if a.name == "未命名" { return false }
+            if b.name == "未命名" { return true }
+        }
+        let order = a.name.compare(b.name, locale: Locale(identifier: "zh-Hans-CN"))
+        return order == .orderedSame ? a.id < b.id : order == .orderedAscending
     }
 
     func matches(_ query: String) -> Bool { query.isEmpty || index.contains(query) }

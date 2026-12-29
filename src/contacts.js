@@ -1,6 +1,6 @@
 const selectContact = `
   SELECT p.id, p.name, p.phone, p.province, p.city, p.description,
-         p.avatar_url, p.notes, p.added_at, c.tags,
+         p.avatar_url, p.notes, c.tags,
          c.gender, c.birth_year, c.is_deceased, c.courtesy_name
   FROM contacts c JOIN people p ON p.id = c.id`;
 
