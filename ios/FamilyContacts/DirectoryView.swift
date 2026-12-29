@@ -16,15 +16,7 @@ struct DirectoryView: View {
                             HStack(spacing: 14) {
                                 Avatar(person: person, size: 46)
                                 VStack(alignment: .leading, spacing: 4) {
-                                    HStack(spacing: 8) {
-                                        Text(person.name).font(.headline)
-                                        if person.isSelf {
-                                            Text("我").font(.caption.weight(.medium))
-                                                .foregroundStyle(.indigo)
-                                                .padding(.horizontal, 7).padding(.vertical, 2)
-                                                .background(.indigo.opacity(0.1), in: Capsule())
-                                        }
-                                    }
+                                    Text(person.name).font(.headline)
                                     if !person.phone.isEmpty {
                                         Text(person.phone).font(.subheadline).foregroundStyle(.secondary)
                                     }
