@@ -6,8 +6,6 @@ final class FixtureProtocol: URLProtocol {
     private static var status = 200
     private static var count = 0
     static let token = String(repeating: "a", count: 64)
-    private static var loggedOut = false
-    static var didLogout: Bool { lock.withLock { loggedOut } }
     static var listCount: Int { lock.withLock { count } }
     static func nextStatus(_ code: Int) { lock.withLock { status = code } }
 
@@ -29,19 +27,17 @@ final class FixtureProtocol: URLProtocol {
 
     override func startLoading() {
         guard let url = request.url, url.host == "contacts.tuqingyu.xyz",
-              ["/auth/send", "/auth/verify", "/auth/logout", "/api/contacts"].contains(url.path) else {
+              ["/auth/send", "/auth/verify", "/api/contacts"].contains(url.path) else {
             client?.urlProtocol(self, didFailWithError: URLError(.unsupportedURL))
             return
         }
         let list = url.path == "/api/contacts"
-        let logout = url.path == "/auth/logout"
         let auth = request.value(forHTTPHeaderField: "Authorization")
         let valid = request.httpMethod == (list ? "GET" : "POST") &&
-            (list || logout ? auth == "Bearer " + Self.token :
+            (list ? auth == "Bearer " + Self.token :
                 auth == nil && request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         let status = Self.lock.withLock {
             if list { Self.count += 1 }
-            if logout && valid { Self.loggedOut = true }
             defer { Self.status = 200 }
             return valid ? Self.status : 400
         }

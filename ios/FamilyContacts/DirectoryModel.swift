@@ -73,24 +73,15 @@ final class DirectoryModel {
         }
     }
 
-    func logout() async {
-        guard let token else { return }
-        clearSession(expired: false)
-        await api.logout(token)
-    }
-
-    private func clearSession(expired: Bool) {
-        pending?.cancel()
-        pending = nil
+    private func clearExpiredSession() {
         token = nil
         updated = nil
         contacts = []
         family = FamilyIndex([])
         search = ""
         path = []
-        loading = false
         warning = nil
-        error = expired ? "登录已失效，请重新登录。" : nil
+        error = "登录已失效，请重新登录。"
         if !credentials.clear() { error = "未能清除钥匙串中的会话，请解锁设备后重试。" }
     }
 
@@ -101,6 +92,10 @@ final class DirectoryModel {
         loading = true
         error = nil
         let task = Task {
+            defer {
+                loading = false
+                pending = nil
+            }
             do {
                 let result = try await api.contacts(token)
                 guard !Task.isCancelled else { return }
@@ -112,13 +107,11 @@ final class DirectoryModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 if case ContactsAPI.Failure.unauthorized = error {
-                    clearSession(expired: true)
+                    clearExpiredSession()
                     return
                 }
                 self.error = message(for: error)
             }
-            loading = false
-            pending = nil
         }
         pending = task
         await task.value

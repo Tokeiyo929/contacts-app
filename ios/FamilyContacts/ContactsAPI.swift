@@ -58,13 +58,6 @@ struct ContactsAPI {
         return result.token
     }
 
-    func logout(_ token: String) async {
-        var request = URLRequest(url: base.appending(path: "auth/logout"))
-        request.httpMethod = "POST"
-        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-        _ = try? await session.data(for: request)
-    }
-
     func contacts(_ token: String) async throws -> [Contact] {
         var request = URLRequest(url: base.appending(path: "api/contacts"))
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")

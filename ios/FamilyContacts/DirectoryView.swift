@@ -42,13 +42,6 @@ struct DirectoryView: View {
         }
         .navigationTitle("联系人")
         .searchable(text: $model.search, placement: .navigationBarDrawer(displayMode: .always), prompt: "姓名或手机号")
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right") {
-                    Task { await model.logout() }
-                }
-            }
-        }
         .refreshable { await model.refresh(force: true) }
         .task { await model.refresh() }
         .testScreen("directory")

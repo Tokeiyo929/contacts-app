@@ -134,16 +134,15 @@ enum TestRun {
         FixtureProtocol.nextStatus(500)
         await directory.refresh(force: true)
         try check(directory.contacts.count == 7 && directory.error != nil)
+        try check(directory.signedIn && store.read() == FixtureProtocol.token)
+        directory.path = [0, 2]
         FixtureProtocol.nextStatus(401)
         await directory.refresh(force: true)
         try check(!directory.signedIn && store.read() == nil && directory.contacts.isEmpty && directory.search.isEmpty)
-        try check(directory.family.relatives(of: 4).parents.isEmpty)
+        try check(directory.family.relatives(of: 4).parents.isEmpty && directory.path.isEmpty && !directory.loading)
         await directory.login(phone: phone, code: "012345")
-        let refresh = Task { await directory.refresh() }
-        try await wait("refresh") { directory.loading }
-        await directory.logout()
-        await refresh.value
-        try check(!directory.signedIn && directory.contacts.isEmpty && store.read() == nil && FixtureProtocol.didLogout)
+        await directory.refresh()
+        try check(directory.signedIn && directory.contacts.count == 7 && store.read() == FixtureProtocol.token)
     }
 }
 #endif

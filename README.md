@@ -7,7 +7,7 @@
 从 [最新 Release](https://github.com/Tokeiyo929/contacts-app/releases/latest) 下载 `contacts-unsigned.ipa`，用 Sideloadly 等工具签名安装。也可以用 Xcode 16 或更高版本打开 [FamilyContacts.xcodeproj](ios/FamilyContacts.xcodeproj)，选择 FamilyContacts 和 iPhone 模拟器运行。真机调试时在 Signing & Capabilities 选择自己的开发团队。
 
 - 首次使用或从密码版升级时，用知序（ai-girlfriend）已配置的机主手机号登录。输入中国大陆手机号，获取 6 位短信验证码，5 分钟内完成验证。每次发送至少间隔 60 秒，24 小时内最多 5 次。
-- 钥匙串只保存本机的会话令牌。会话有效期为 180 天，重新登录会替换上一次的家庭联系人会话，不影响知序或朋友。点列表左上角的退出按钮会立即清除本机会话和内存缓存，并尝试撤销服务端会话。离线退出时旧令牌在下次登录或到期后失效。联系人接口返回 401 时自动回到登录页。
+- 钥匙串只保存本机的会话令牌。会话有效期为 180 天，重新登录会替换上一次的家庭联系人会话，不影响知序或朋友。打开应用时自动恢复会话。联系人接口返回 401 时清除本机会话和内存缓存，返回登录页重新验证。
 - 按姓名或手机号搜索，忽略大小写、空格、括号与连字符。列表按添加时间升序排列，缺少时间的排在末尾，同一时间按姓名排序。点按联系人可查看资料、复制号码和拨号。
 - 详情页以当前联系人为中心，上方显示父母，下方显示子女，另列配偶和兄弟姐妹。点按带箭头的亲属可查看对方资料。性别、出生年份和已故标记在关系图中展示，字和备注单独显示。缺少性别时用中性称谓。布局参考了 [Gramps Web 的上下代视图](https://github.com/gramps-project/gramps-web/blob/main/src/charts/TreeChart.js) 和 [webtrees 的家庭分组](https://github.com/fisharebest/webtrees/tree/main/resources/views/modules/relatives)。
 - 列表和详情共享一分钟的内存缓存。下拉立即刷新。刷新失败时可继续查看已有资料或点「重试」。
@@ -23,7 +23,7 @@ bash tests/simulator.sh booted autoTest
 bash tests/simulator.sh booted autoSmoke
 ```
 
-在 Actions 的 smoke-screenshots 产物中查看截图与日志。真机回归时检查验证码自动填充、重发倒计时、会话恢复和退出、断网刷新、拨号、剪贴板以及亲属详情的连续跳转和返回。
+在 Actions 的 smoke-screenshots 产物中查看截图与日志。真机回归时检查验证码自动填充、重发倒计时、会话恢复和失效后重新验证、断网刷新、拨号、剪贴板以及亲属详情的连续跳转和返回。
 
 ## Worker 开发
 
