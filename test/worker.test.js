@@ -40,8 +40,8 @@ before(async () => {
     );
     INSERT INTO people(id, name) VALUES (99, 'other');
     INSERT INTO people(id, description, notes) VALUES
-      (101, '族记·第2代·女·生于1980·字小青·已故·父:甲·配:乙·普通备注', '旧备注'),
-      (102, '族记·男·母:丙', null),
+      (101, '族记·第2代·女·生于1980·字小青·已故·父:甲·配:乙·本人·普通备注', '旧备注'),
+      (102, '族记·本人·男·母:丙', null),
       (103, '族记·男·女·生于2000·生于2001', null),
       (104, '族记·女·生于1990', null);
     INSERT INTO contacts(id,tags) VALUES (101,'{"zid":1,"gen":2}'), (102,'{"zid":2}'), (103,'{"zid":3}'), (104,'[]');
@@ -64,7 +64,7 @@ async function call(path, method = "GET", data, status = 200) {
   return body;
 }
 
-test("历史资料只迁移一次，保留旧字段，跳过冲突、不明值和非族记联系人", async () => {
+test("历史资料只迁移一次，保留旧字段和普通备注，跳过本人标记、冲突值和非族记联系人", async () => {
   const { rows } = await db.query(`SELECT gender, birth_year, is_deceased, courtesy_name, notes
     FROM contacts JOIN people USING(id) ORDER BY id`);
   const empty = { gender: null, birth_year: null, is_deceased: null, courtesy_name: null, notes: null };

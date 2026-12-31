@@ -29,7 +29,7 @@ BEGIN
       CASE WHEN count(DISTINCT value) FILTER (WHERE value ~ '^字.+$') = 1
            THEN max(substring(value FROM '^字(.+)$')) END AS courtesy_name,
       string_agg(value, '·' ORDER BY pos) FILTER (
-        WHERE value <> '' AND value !~ '^(族记|男|女|第[0-9]+代|生于[0-9]{4}|已故|字.+|[父母配][:：].*)$'
+        WHERE value <> '' AND value !~ '^(族记|本人|男|女|第[0-9]+代|生于[0-9]{4}|已故|字.+|[父母配][:：].*)$'
       ) AS note
     FROM fields GROUP BY id
   ), migrated AS (
