@@ -1,5 +1,6 @@
 import { neon } from "@neondatabase/serverless";
 import { contacts } from "./contacts.js";
+import { normalizeProfile } from "./person.js";
 import { editRelationships } from "./relationships.js";
 
 const json = (data, status = 200) =>
@@ -37,17 +38,16 @@ async function readObject(request) {
   return body && typeof body === "object" && !Array.isArray(body) ? body : null;
 }
 
-const editable = ["name", "phone", "notes", "tags", "gender", "birth_year", "is_deceased", "courtesy_name"];
+const editable = ["name", "phones", "birthday", "city", "notes", "tags", "gender", "is_deceased", "courtesy_name"];
 
 function validFields(body, keys) {
-  if (!body || !keys.some((key) => key in body)) return false;
+  if (!body || !keys.some((key) => key in body) || normalizeProfile(body)) return false;
   for (const key of keys) {
     if (!(key in body)) continue;
     if (key === "gender") {
       if (![null, "男", "女"].includes(body[key])) return false;
-    } else if (key === "birth_year") {
-      const year = body[key];
-      if (year !== null && (!Number.isInteger(year) || year < 1000 || year > new Date().getUTCFullYear())) return false;
+    } else if (key === "phones") {
+      continue;
     } else if (key === "is_deceased") {
       if (body[key] !== null && typeof body[key] !== "boolean") return false;
     } else if (key === "courtesy_name") {

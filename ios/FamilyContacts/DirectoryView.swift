@@ -17,8 +17,8 @@ struct DirectoryView: View {
                                 Avatar(person: person, size: 46)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(person.name).font(.headline)
-                                    if !person.phone.isEmpty {
-                                        Text(person.phone).font(.subheadline).foregroundStyle(.secondary)
+                                    if let phone = person.matchingPhone(Contact.normalized(model.search)) ?? person.phones.first {
+                                        Text(phone).font(.subheadline).foregroundStyle(.secondary)
                                     }
                                 }
                             }

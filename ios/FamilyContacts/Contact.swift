@@ -6,20 +6,20 @@ struct Contact: Decodable, Identifiable, Equatable {
     let id: Int
     let isSelf: Bool
     let name: String
-    let phone: String
+    var phones: [String]
+    var birthday: String
+    var birthYear: Int? { Int(Birthday(birthday).year) }
     let region: String
     let avatar: URL?
     let gender: Gender?
-    let birthYear: Int?
     let isDeceased: Bool?
     let courtesyName: String
     let notes: String
     let family: Family?
-    private let index: String
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, phone, province, city, avatar_url, notes, tags
-        case gender, birth_year, is_deceased, courtesy_name, is_self
+        case id, name, phones, birthday, province, city, avatar_url, notes, tags
+        case gender, is_deceased, courtesy_name, is_self
     }
 
     init(from decoder: Decoder) throws {
@@ -36,14 +36,13 @@ struct Contact: Decodable, Identifiable, Equatable {
         }
         isSelf = try fields.decodeIfPresent(Bool.self, forKey: .is_self) ?? false
         name = text(.name).isEmpty ? "未命名" : text(.name)
-        phone = text(.phone)
-        index = Self.normalized(name) + " " + Self.normalized(phone)
+        phones = PersonProfile.cleanPhones(try fields.decodeIfPresent([String].self, forKey: .phones) ?? [])
+        birthday = text(.birthday)
         let parts = [text(.province), text(.city)].map { Self.regions[$0] ?? $0 }
         region = parts[0] == parts[1] ? parts[0] : parts.filter { !$0.isEmpty }.joined(separator: " · ")
         let url = URL(string: text(.avatar_url))
         avatar = url?.scheme?.lowercased() == "https" ? url : nil
         gender = try fields.decodeIfPresent(Gender.self, forKey: .gender)
-        birthYear = try fields.decodeIfPresent(Int.self, forKey: .birth_year)
         isDeceased = try fields.decodeIfPresent(Bool.self, forKey: .is_deceased)
         courtesyName = text(.courtesy_name)
         notes = text(.notes)
@@ -55,9 +54,15 @@ struct Contact: Decodable, Identifiable, Equatable {
         value.lowercased().filter { !$0.isWhitespace && !"()（）-".contains($0) }
     }
 
-    func matches(_ query: String) -> Bool { query.isEmpty || index.contains(query) }
+    func matchingPhone(_ normalizedQuery: String) -> String? {
+        phones.first { Self.normalized($0).contains(normalizedQuery) }
+    }
 
-    var dialURL: URL? {
+    func matches(_ query: String) -> Bool {
+        query.isEmpty || Self.normalized(name).contains(query) || matchingPhone(query) != nil
+    }
+
+    static func dialURL(for phone: String) -> URL? {
         let number = Self.normalized(phone)
         let digits = number.hasPrefix("+") ? number.dropFirst() : number[...]
         guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }

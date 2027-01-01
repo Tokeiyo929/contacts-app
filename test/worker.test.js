@@ -8,6 +8,7 @@ import { contacts as contactStore } from "../src/contacts.js";
 const db = new PGlite();
 const migration = readFileSync(new URL("../migrations/001_contact_profile.sql", import.meta.url), "utf8");
 const selfMigration = readFileSync(new URL("../migrations/002_contact_self.sql", import.meta.url), "utf8");
+const sharedMigration = readFileSync(new URL("../migrations/003_shared_person_profile.sql", import.meta.url), "utf8");
 const token = "c".repeat(64);
 const env = {
   DATABASE_URL: "memory",
@@ -34,6 +35,7 @@ before(async () => {
       id integer PRIMARY KEY, name text, phone text, description text, province text,
       city text, avatar_url text, notes text, added_at timestamptz
     );
+    CREATE TABLE friends (id integer PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE);
     CREATE TABLE contacts (
       id integer PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
       tags jsonb CHECK (tags <> '["invalid"]'::jsonb)
@@ -80,6 +82,9 @@ test("历史资料只迁移一次，保留旧字段和普通备注，跳过本�
   assert.equal(saved.notes, "旧备注\n普通备注");
   assert.match(saved.description, /生于1980/);
   assert.deepEqual(saved.tags, { zid: 1, gen: 2 });
+  await db.exec(sharedMigration);
+  await db.exec(sharedMigration);
+  assert.equal((await db.query("SELECT birthday FROM people WHERE id = 101")).rows[0].birthday, "1981");
   await db.query("DELETE FROM people WHERE id BETWEEN 101 AND 104");
 });
 
@@ -87,10 +92,10 @@ test("无效的请求不访问数据库，空值、损坏的 JSON 有明确错�
   await call("contacts", "POST", null, 400);
   await call("contacts", "POST", "{", 400);
   await call("contacts", "POST", [], 400);
-  await call("contacts/0", "PATCH", { phone: 123 }, 400);
+  await call("contacts/0", "PATCH", { phones: 123 }, 400);
   await call("contacts/0", "PATCH", { remark: "old" }, 400);
-  for (const fields of [{ gender: 1 }, { gender: "?" }, { birth_year: "1980" }, { birth_year: 9999 },
-                        { birth_year: 2001.2 }, { is_deceased: 1 }, { courtesy_name: {} }]) {
+  for (const fields of [{ gender: 1 }, { gender: "?" }, { birthday: "2023-02-29" }, { birthday: "2999" },
+                        { phones: ["123", "1-23"] }, { phones: [1] }, { birthday: 2001.2 }, { is_deceased: 1 }, { courtesy_name: {} }]) {
     await call("contacts", "POST", fields, 400);
     await call("contacts/0", "PATCH", fields, 400);
   }
@@ -117,21 +122,21 @@ test("编号 0、家谱对象、仅改标签、只改公共字段与跨表写入
   assert.equal(contact.name, "B");
   assert.deepEqual(contact.tags, ["family"]);
   const count = queries;
-  await call(path, "PATCH", { phone: "123", notes: "O'Connor", tags });
+  await call(path, "PATCH", { phones: ["123","456"], notes: "O'Connor", tags });
   assert.equal(queries - count, 1);
-  assert.deepEqual((await call(path)).contact, { ...contact, phone: "123", notes: "O'Connor", tags });
+  assert.deepEqual((await call(path)).contact, { ...contact, phones: ["123","456"], notes: "O'Connor", tags });
   await call(path, "DELETE");
   await call(path, "GET", undefined, 404);
   assert.equal((await db.query("SELECT id FROM people WHERE id = 0")).rows.length, 0);
 });
 
 test("独立字段增改、清空和列表读取均不依赖描述文本", async () => {
-  const fields = { gender: "男", birth_year: 1980, is_deceased: false, courtesy_name: "明", notes: "备注" };
+  const fields = { gender: "男", birthday: "1980", is_deceased: false, courtesy_name: "明", notes: "备注" };
   const { id } = await call("contacts", "POST", { ...fields, description: "族记·女·生于1900·已故" });
   const { contacts: [row] } = await call("contacts");
   assert.deepEqual(row, { ...row, ...fields });
   const path = "contacts/" + id;
-  const updated = { name: "A", gender: "女", birth_year: null, is_deceased: true, courtesy_name: null };
+  const updated = { name: "A", gender: "女", birthday: "1980-02-29", is_deceased: true, courtesy_name: null };
   await call(path, "PATCH", updated);
   await call(path, "PATCH", { gender: null, is_deceased: null });
   const { contact } = await call(path);
@@ -140,11 +145,27 @@ test("独立字段增改、清空和列表读取均不依赖描述文本", async
 });
 
 test("不允许用联系人接口修改或删除其他 people 记录", async () => {
-  for (const data of [{ name: "edited" }, { tags: [] }, { tags: [], phone: "1" }]) {
+  for (const data of [{ name: "edited" }, { phones: ["123"] }, { tags: [] }, { tags: [], birthday: "01-02" }]) {
     await call("contacts/99", "PATCH", data, 404);
   }
   await call("contacts/99", "DELETE", undefined, 404);
   assert.deepEqual((await db.query("SELECT name FROM people WHERE id = 99")).rows, [{ name: "other" }]);
+});
+
+test("号码、生日和城市共用人物资料，解除家庭关系保留好友", async () => {
+  const { id } = await call("contacts", "POST", { phones: ["123","456"], birthday: "02-29", city: "福州" });
+  const path = "contacts/" + id;
+  await db.query("INSERT INTO friends(id) VALUES ($1)", [id]);
+  assert.deepEqual((await call(path)).contact.phones, ["123","456"]);
+  await call(path, "PATCH", { birthday: "1996-02-29", phones: ["456"], city: " 南昌 " });
+  assert.deepEqual((await db.query("SELECT birthday,phones,city FROM people WHERE id=$1", [id])).rows[0],
+    { birthday: "1996-02-29", phones: ["456"], city: "南昌" });
+  await call(path, "PATCH", { birthday: "", phones: [] });
+  assert.equal((await call(path)).contact.birthday, null);
+  assert.deepEqual((await call(path)).contact.phones, []);
+  await call(path, "DELETE");
+  await call(path, "GET", undefined, 404);
+  assert.equal((await db.query("SELECT id FROM friends JOIN people USING(id) WHERE id=$1", [id])).rows.length, 1);
 });
 
 test("第二张表写入失败会回滚，内部错误不返回客户端", async () => {

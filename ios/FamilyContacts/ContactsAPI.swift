@@ -31,7 +31,7 @@ struct ContactsAPI {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw Failure.invalidResponse }
         if http.statusCode == 401 { throw Failure.unauthorized }
-        if request.httpMethod == "PUT" {
+        if request.httpMethod == "PUT" || request.httpMethod == "PATCH" {
             if [404, 409].contains(http.statusCode) { throw Failure.conflict }
             if [400, 422].contains(http.statusCode),
                let problem = try? JSONDecoder().decode(Problem.self, from: data) {
@@ -68,6 +68,20 @@ struct ContactsAPI {
 
     func contacts(_ token: String) async throws -> [Contact] {
         try await directory(URLRequest(url: base.appending(path: "api/contacts")), token: token)
+    }
+
+    func saveProfile(id: Int, phones: [String]?, birthday: String?, token: String) async throws {
+        struct Changes: Encodable {
+            let phones: [String]?
+            let birthday: String?
+        }
+        var request = URLRequest(url: base.appending(path: "api/contacts/\(id)"))
+        request.httpMethod = "PATCH"
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(Changes(phones: phones, birthday: birthday))
+        let result: OK = try await send(request)
+        guard result.ok else { throw Failure.invalidResponse }
     }
 
     func saveRelationships(_ draft: RelationshipDraft, for id: Int, token: String) async throws -> [Contact] {

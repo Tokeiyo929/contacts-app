@@ -30,6 +30,10 @@ struct FamilyContactsApp: App {
                         RelationshipEditor(person: person, relatives: model.family.relatives(of: person.id))
                             .id(person.id)
                     }
+                    .sheet(item: $model.editingProfile) { person in
+                        ProfileEditor(person: person, birthday: Birthday(person.birthday),
+                                      phoneRows: person.phones.map { PhoneRow(value: $0) })
+                    }
                 } else {
                     LoginView()
                 }

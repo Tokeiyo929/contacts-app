@@ -86,6 +86,10 @@ enum TestRun {
         }
         directory.path.append(child.id)
         try await capture("family", page: "detail-2")
+        directory.editingProfile = child
+        try await capture("phones", page: "profile-editor")
+        directory.editingProfile = nil
+        try await Task.sleep(for: .milliseconds(800))
         directory.editing = child
         try await capture("edit", page: "edit-relationships")
         directory.editing = nil
@@ -136,6 +140,21 @@ enum TestRun {
         try check(directory.filtered.map(\.id) == [2, 0, 1])
         directory.search = "（010） 5555-0100"
         try check(directory.filtered.map(\.id) == [0])
+        directory.search = "555-0181"
+        try check(directory.filtered.map(\.id) == [2])
+        guard let person = directory.filtered.first else { throw Failure.check(#line) }
+        directory.editingProfile = person
+        FixtureProtocol.nextStatus(500)
+        do {
+            try await directory.saveProfile(person, phones: [], birthday: "")
+            throw Failure.check(#line)
+        } catch ContactsAPI.Failure.unavailable {}
+        try check(directory.editingProfile == person && directory.filtered == [person])
+        try await directory.saveProfile(person, phones: ["010-5555-0133", "010-5555-0155"], birthday: "1980-02-29")
+        try check(directory.editingProfile == nil && directory.filtered.isEmpty)
+        directory.search = "55550155"
+        try check(directory.filtered.first?.birthday == "1980-02-29" && directory.filtered.first?.birthYear == 1980)
+        try check(directory.family.relatives(of: 4).parents.map(\.id) == [2, 3])
         FixtureProtocol.nextStatus(500)
         await directory.refresh(force: true)
         try check(directory.contacts.count == 7 && directory.error != nil)

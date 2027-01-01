@@ -5,6 +5,7 @@ import Observation
 final class DirectoryModel {
     var path: [Int] = []
     var editing: Contact?
+    var editingProfile: Contact?
     private(set) var saving = false
     var search = ""
     private(set) var contacts: [Contact] = []
@@ -81,6 +82,7 @@ final class DirectoryModel {
 
     private func clearExpiredSession() {
         editing = nil
+        editingProfile = nil
         token = nil
         updated = nil
         contacts = []
@@ -122,8 +124,30 @@ final class DirectoryModel {
         }
     }
 
+    func saveProfile(_ person: Contact, phones: [String], birthday: String) async throws {
+        guard !saving else { return }
+        saving = true
+        defer { saving = false }
+        if let pending { await pending.value }
+        guard let token else { throw ContactsAPI.Failure.unauthorized }
+        guard let index = contacts.firstIndex(where: { $0.id == person.id }) else { throw ContactsAPI.Failure.conflict }
+        let newPhones = phones == person.phones ? nil : phones
+        let newBirthday = birthday == person.birthday ? nil : birthday
+        do {
+            try await api.saveProfile(id: person.id, phones: newPhones, birthday: newBirthday, token: token)
+            var result = contacts
+            if let newPhones { result[index].phones = newPhones }
+            if let newBirthday { result[index].birthday = newBirthday }
+            apply(result)
+            editingProfile = nil
+        } catch ContactsAPI.Failure.unauthorized {
+            clearExpiredSession()
+            throw ContactsAPI.Failure.unauthorized
+        }
+    }
+
     func refresh(force: Bool = false) async {
-        guard !saving, editing == nil || force else { return }
+        guard !saving, (editing == nil && editingProfile == nil) || force else { return }
         guard let token else { return }
         if let pending { return await pending.value }
         if !force, let updated, Date.now.timeIntervalSince(updated) < 60 { return }

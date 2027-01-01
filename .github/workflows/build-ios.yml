@@ -34,7 +34,7 @@ jobs:
       - name: Compile core tests
         timeout-minutes: 10
         run: |
-          swiftc ios/FamilyContacts/{Contact,Regions,Family,FamilyIndex}.swift tests/CoreTests.swift -o "$RUNNER_TEMP/core"
+          swiftc ios/FamilyContacts/{Contact,Regions,Family,FamilyIndex,PersonProfile}.swift tests/CoreTests.swift -o "$RUNNER_TEMP/core"
       - name: Run core tests
         timeout-minutes: 2
         run: '"$RUNNER_TEMP/core"'

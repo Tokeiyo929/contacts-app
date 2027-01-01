@@ -46,8 +46,9 @@ npx wrangler deploy --dry-run
 
 - 升级旧库时，在部署新版 Worker 前执行 [001_contact_profile.sql](migrations/001_contact_profile.sql)。迁移会在一个事务内建列并一次性导入旧族记记录，将普通文字保留在备注中，保留原描述及亲属编号。列已齐全时再次运行会跳过，不会覆盖修改或清空的字段。
 - 再执行 [002_contact_self.sql](migrations/002_contact_self.sql)，在私有数据库中将机主所在的 `contacts` 行标记为 `is_self = true`。该标记只用于排序，不参与登录鉴权。数据库限制最多一条，客户端不能修改。没有标记时按联系人编号排列。
-- `contacts` 新增 `gender`（男或女）、`birth_year`（四位整数）、`is_deceased`（布尔值）和 `courtesy_name`（字）。未知值为 `null`，PATCH 时传 `null` 可清空，省略则保留。旧版 `description` 仅用于兼容，日常读写不会从它推断任何资料。
-- `people` 保存 `id, name, phone, province, city, description, avatar_url, notes` 等共用资料。添加时间仅供朋友应用使用，家庭联系人接口不返回该字段。新增使用现有的 `contacts_seq` 序列。
+- 执行 [003_shared_person_profile.sql](migrations/003_shared_person_profile.sql)，与朋友 App 共用同一份迁移。首次建列时导入已有号码和出生年份。以后由 `people.birthday` 统一记录生日，亲属排序从中读取年份。只知道月日时不推断出生年份。
+- 在详情点“生日”或“编辑号码”可修改资料。PATCH 接受公历 `YYYY`、`MM-DD` 或 `YYYY-MM-DD`，空字符串清空生日。号码统一为 `phones` 字符串数组，提交空数组可清空。省略字段时保留原值。搜索支持任意一条号码。
+- `people` 保存 `id, name, phones, birthday, province, city, description, avatar_url, notes` 等共用资料。相同编号在朋友 App 和家庭联系人中使用同一份资料。添加时间仅供朋友应用使用。新增使用现有的 `contacts_seq` 序列。
 - `contacts.id` 关联 `people.id`，`contacts.tags` 为 JSONB。亲属关系使用对象形式，例如 `{"zid":10,"gen":2,"pa":[3],"sp":[11]}`。其中 `zid` 是族记编号，`pa` 和 `sp` 分别是父母和配偶的族记编号。打开详情使用联系人编号。
 - 联系人接口和旧版会话撤销接口需要请求头 `Authorization: Bearer <token>`。PATCH 写入 `tags` 会完整替换标签。编辑亲属请使用下方的 PUT 接口。
 - 关系编辑传编辑前后的完整关系，使用联系人编号。例如 `{"previous":{"parents":[2],"spouses":[],"children":[]},"current":{"parents":[3],"spouses":[],"children":[]}}`。服务端核对旧关系，检查重复、自引用及亲子循环，原子更新相关成员的 `pa` 和 `sp`，返回更新后的 `{ contacts }`。关系发生冲突时返回 409，重复提交已生效的修改会返回成功。
@@ -60,6 +61,6 @@ npx wrangler deploy --dry-run
 | GET | `/api/contacts` | 返回 `{ contacts }` |
 | GET | `/api/contacts/:id` | 返回 `{ contact }` |
 | PUT | `/api/contacts/:id/relationships` | 修改父母、配偶和子女关系 |
-| POST | `/api/contacts` | 新增，支持 name、phone、notes、tags、gender、birth_year、is_deceased、courtesy_name 和旧版 description |
-| PATCH | `/api/contacts/:id` | 更新 name、phone、notes、tags、gender、birth_year、is_deceased、courtesy_name |
-| DELETE | `/api/contacts/:id` | 删除联系人及其对应的 people 记录 |
+| POST | `/api/contacts` | 新增，支持 name、phones、birthday、city、notes、tags、gender、is_deceased、courtesy_name 和 description |
+| PATCH | `/api/contacts/:id` | 更新 name、phones、birthday、city、notes、tags、gender、is_deceased、courtesy_name |
+| DELETE | `/api/contacts/:id` | 删除家庭联系人，仍在 friends 中的人员保留共享资料 |

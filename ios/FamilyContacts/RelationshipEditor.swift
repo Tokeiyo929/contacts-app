@@ -202,7 +202,7 @@ private struct PersonLabel: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(model.relationshipName(contact)).font(.headline)
                 let info = [contact.gender?.rawValue, contact.birthYear.map { "\($0) 年生" },
-                            contact.phone.isEmpty ? nil : contact.phone].compactMap { $0 }
+                            contact.phones.first].compactMap { $0 }
                 if !info.isEmpty {
                     Text(info.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                 }

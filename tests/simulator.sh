@@ -20,7 +20,7 @@ wait_for() {
   exit 1
 }
 if [[ "$mode" == autoSmoke ]]; then
-  for name in login directory search profile family edit relative; do
+  for name in login directory search profile family phones edit relative; do
     wait_for "now-$name"
     xcrun simctl io "$udid" screenshot "smoke/$name.png"
     touch "$folder/ack-$name"

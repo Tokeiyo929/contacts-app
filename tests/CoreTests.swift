@@ -6,19 +6,23 @@ enum CoreTests {
         setvbuf(stdout, nil, _IOLBF, 0)
         let sample = #"""
         [
-          {"id":0,"name":" A b ","phone":"+86 （138） 0000-1234","tags":"{\"zid\":0,\"gen\":\"2\",\"pa\":[2,2,0,44]}"},
-          {"id":"1","name":"B","gender":"女","birth_year":1990,"tags":{"zid":1,"sp":[0,0],"gen":3}},
+          {"id":0,"name":" A b ","phones":["+86 （138） 0000-1234","010-5555-0111"],"tags":"{\"zid\":0,\"gen\":\"2\",\"pa\":[2,2,0,44]}"},
+          {"id":"1","name":"B","gender":"女","birthday":"1990","tags":{"zid":1,"sp":[0,0],"gen":3}},
           {"id":2,"name":"C","tags":{"zid":2,"sp":"broken"}},
           {"id":3,"tags":{"zid":0}}, {"id":4,"tags":"{"},
-          {"id":5,"phone":"123;456","tags":[],"province":"Shanghai","city":"上海"}
+          {"id":5,"phones":["123;456"],"tags":[],"province":"Shanghai","city":"上海"}
         ]
         """#
         let contacts = try JSONDecoder().decode([Contact].self, from: Data(sample.utf8))
         precondition(FamilyIndex(contacts).directoryOrder(Array(contacts.reversed())).map(\.id) == [0, 1, 2, 3, 4, 5])
         try checkDistanceOrder()
         precondition(contacts[0].matches("ab") && contacts[0].matches("1380000"))
-        precondition(contacts[0].dialURL?.absoluteString == "tel:+8613800001234")
-        precondition(contacts[5].dialURL == nil && contacts[5].region == "上海")
+        precondition(contacts[0].matches("55550111") && !contacts[0].matches("1234010"))
+        precondition(Birthday("02-29").problem == nil && Birthday("1981-02-29").problem != nil)
+        precondition(Birthday("1980").label == "1980年" && Birthday("02-29").label == "2月29日")
+        precondition(PersonProfile.phoneProblem(["1234", "12-34"]) != nil)
+        precondition(Contact.dialURL(for: contacts[0].phones[0])?.absoluteString == "tel:+8613800001234")
+        precondition(Contact.dialURL(for: contacts[5].phones[0]) == nil && contacts[5].region == "上海")
         precondition(contacts[1].birthYear == 1990 && contacts[3].name == "未命名")
         print("PASS directory")
         let family = FamilyIndex(contacts)
@@ -47,13 +51,13 @@ enum CoreTests {
     static func checkDistanceOrder() throws {
         let data = #"""
         [
-          {"id":0,"name":"阿远","birth_year":1900,"tags":{"zid":80}},
-          {"id":1,"name":"安","birth_year":1940,"tags":{"zid":81,"pa":[80]}},
-          {"id":2,"name":"周","birth_year":1970,"tags":{"zid":82,"pa":[81],"sp":[83]}},
+          {"id":0,"name":"阿远","birthday":"1900","tags":{"zid":80}},
+          {"id":1,"name":"安","birthday":"1940","tags":{"zid":81,"pa":[80]}},
+          {"id":2,"name":"周","birthday":"1970","tags":{"zid":82,"pa":[81],"sp":[83]}},
           {"id":3,"name":"周","tags":{"zid":"83"}},
           {"id":4,"name":"郑","is_self":true,"tags":{"zid":84,"pa":[82,83]}},
           {"id":5,"name":"张","tags":{"zid":85,"pa":[82]}},
-          {"id":6,"name":"王","birth_year":1989,"tags":{"zid":86,"sp":[84]}},
+          {"id":6,"name":"王","birthday":"1989","tags":{"zid":86,"sp":[84]}},
           {"id":7,"name":"陈","tags":{"zid":87,"pa":[84,86]}},
           {"id":8,"name":"白","tags":{"zid":88,"pa":[89]}},
           {"id":9,"name":"艾","tags":{"zid":89,"pa":[88]}},
@@ -76,11 +80,11 @@ enum CoreTests {
           {"id":12,"name":"林海","gender":"男","tags":{"zid":20}},
           {"id":13,"name":"林海","tags":{"zid":90}},
           {"id":14,"name":"陈云","tags":{"zid":32}},
-          {"id":15,"name":"林安","gender":"女","birth_year":2010,"description":"族记·男·生于1900","tags":{"zid":40,"pa":[30,32]}},
-          {"id":16,"name":"林宁","birth_year":2007,"tags":{"zid":41,"pa":[30]}},
+          {"id":15,"name":"林安","gender":"女","birthday":"2010","description":"族记·男·生于1900","tags":{"zid":40,"pa":[30,32]}},
+          {"id":16,"name":"林宁","birthday":"2007","tags":{"zid":41,"pa":[30]}},
           {"id":17,"name":"林和","tags":{"zid":31,"pa":[21,20]}},
           {"id":18,"name":"周舟","tags":{"zid":33,"pa":[21]}},
-          {"id":19,"name":"林星","description":"族记·女·生于1990·父:林海·已故","gender":null,"birth_year":null},
+          {"id":19,"name":"林星","description":"族记·女·生于1990·父:林海·已故","gender":null,"birthday":null},
           {"id":20,"name":"林夏","is_deceased":true,"courtesy_name":"春和","tags":{"zid":42,"gen":3}}
         ]
         """#
